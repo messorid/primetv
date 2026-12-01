@@ -1,6 +1,6 @@
 import { cleanBookingCampaign } from "./bookingCampaign.js"
 import { isValidEmail, isValidName, isValidUSPhone, isValidZip, MESSAGES, validate } from "./formValidation.js"
-import { CABLE_RUN_PRICE as BOOKING_CABLE_PRICE, priceHintForSize } from "./tvSizes.js"
+import { priceHintForSize } from "./tvSizes.js"
 
 const sizes = [
   ["small", "42″ and under", 42],
@@ -26,9 +26,14 @@ export const WIZARD_MOUNTS = [
 const FRAME_MOUNTS = ["I have a mount", "I need a Frame TV mount", "Not sure"]
 export const wizardMounts = model => model === "frame" ? FRAME_MOUNTS : WIZARD_MOUNTS
 export const WIZARD_WALLS = ["Drywall", "Brick / Stone", "Concrete", "Tile", "Metal / Steel", "Not sure"]
-export const WIZARD_CABLES = ["Keep wires visible", "External wire cover", "Hide wires in the wall", "Not sure"]
+export const WIZARD_CABLES = [
+  { value: "visible", label: "Keep wires visible", desc: "Included", amount: 0 },
+  { value: "raceway", label: "Hide wires with a surface raceway", desc: "+$40 per cable run", amount: 40, quantityLabel: "Number of cable runs" },
+  { value: "in-wall-kit", label: "In-wall cable concealment kit", desc: "+$250 per kit, installation included. Available for Frame TVs.", amount: 250, quantityLabel: "Number of kits" },
+  { value: "unsure", label: "Not sure", desc: "Price to confirm", amount: null },
+]
+export const wizardCableOption = value => WIZARD_CABLES.find(option => option.value === value)
 export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
-export { BOOKING_CABLE_PRICE }
 export const WIZARD_MAX_TVS = 100
 
 const nashvilleDate = new Intl.DateTimeFormat("en-CA", {
@@ -67,10 +72,13 @@ export function validateWizardStep(step, draft, tvIndex) {
       ? items.flatMap((tv, index) => tvChecks(step, tv, index))
       : tvChecks(step, items[tvIndex], tvIndex))
   }
-  if (step === 2) return validate([
-    ["cables", WIZARD_CABLES.includes(draft.cables), "Choose a wire option."],
-    ["runs", draft.cables !== WIZARD_CABLES[2] || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= items.length), "Choose the number of cable runs."],
-  ])
+  if (step === 2) {
+    const option = wizardCableOption(draft.cables)
+    return validate([
+      ["cables", Boolean(option), "Choose a wire option."],
+      ["runs", !option?.quantityLabel || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= items.length), `Choose the ${option?.quantityLabel?.toLowerCase()}.`],
+    ])
+  }
   if (step === 3) return validate([
     ["zip", isValidZip(draft.address?.zip), MESSAGES.zip],
     ["street", text(draft.address?.street).length >= 3, "Enter the street address."],
@@ -90,11 +98,12 @@ export function validateWizardStep(step, draft, tvIndex) {
 
 export function estimateBooking(draft) {
   const quoted = draft.tvs.map(tv => tv.model === "frame" ? null : WIZARD_SIZES.find(size => size.value === tv.size))
-  const cable = draft.cables === WIZARD_CABLES[2] ? BOOKING_CABLE_PRICE * draft.runs : 0
+  const option = wizardCableOption(draft.cables)
+  const cable = option?.amount ? option.amount * draft.runs : 0
   const confirm = draft.tvs.some((tv, index) =>
     tv.model === "frame" || (tv.size && quoted[index]?.amount == null) || (tv.mount && tv.mount !== WIZARD_MOUNTS[0]) ||
     (tv.wall && tv.wall !== WIZARD_WALLS[0]),
-  ) || (draft.cables && draft.cables !== WIZARD_CABLES[0]) || draft.extras.length > 0
+  ) || option?.amount === null || draft.extras.length > 0
   return { amount: quoted.reduce((total, item) => total + (item?.amount ?? 0), cable), cable, confirm }
 }
 
@@ -105,8 +114,10 @@ export function prepareWizardBooking(draft) {
     if (Object.keys(errors).length) return { step, errors }
   }
   const extras = WIZARD_EXTRAS.filter(extra => Array.isArray(draft.extras) && draft.extras.includes(extra))
-  const wireNotes = draft.cables === WIZARD_CABLES[0] || draft.cables === WIZARD_CABLES[2] ? [] : [`Wires: ${draft.cables}`]
-  const notes = [...wireNotes, ...extras]
+  const option = wizardCableOption(draft.cables)
+  const cableQuantity = option.quantityLabel ? draft.runs : 0
+  const wireNote = option.amount === 0 ? "" : `Wires: ${option.label}${cableQuantity ? ` × ${cableQuantity}` : ""}`
+  const notes = [wireNote, ...extras].filter(Boolean)
   return { booking: {
     bookingMode: "standard",
     tvs: draft.tvs.map((tv, index) => ({
@@ -116,7 +127,7 @@ export function prepareWizardBooking(draft) {
       wallType: tv.wall,
       comments: [`Mount: ${tv.mount}`, ...(index === 0 ? notes : [])].join(" · "),
     })),
-    cableConcealment: draft.cables === WIZARD_CABLES[2] ? draft.runs : 0,
+    cableConcealment: cableQuantity,
     address: {
       zip: text(draft.address.zip), street: text(draft.address.street), apt: text(draft.address.apt),
       city: text(draft.address.city), state: text(draft.address.state),

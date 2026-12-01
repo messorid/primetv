@@ -9,8 +9,8 @@ import {
 } from "@/app/components/forms/FormKit"
 import { readBookingCampaign } from "@/app/lib/bookingCampaign"
 import {
-  BOOKING_CABLE_PRICE, WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES, WIZARD_WALLS,
-  estimateBooking, nashvilleToday, validateWizardStep, wizardMounts,
+  WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES, WIZARD_WALLS,
+  estimateBooking, nashvilleToday, validateWizardStep, wizardCableOption, wizardMounts,
 } from "@/app/lib/bookingWizard"
 import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
 import { PHONE_HREF } from "@/app/lib/tvModels"
@@ -33,7 +33,7 @@ const CHANNELS = ["Google", "Facebook", "Instagram", "TikTok", "YouTube", { valu
 const DISPLAY_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
 const emptyTv = id => ({ id, model: "", size: "", measurements: "", mount: "", wall: "" })
 const blankDraft = () => ({
-  tvs: [], cables: WIZARD_CABLES[0], runs: 1, extras: [],
+  tvs: [], cables: "visible", runs: 1, extras: [],
   address: { zip: "", street: "", apt: "", city: "", state: "TN" },
   date: "", time: "",
   info: { firstName: "", lastName: "", phone: "", email: "", referral: "", smsConsent: false, agreed: false },
@@ -42,6 +42,7 @@ const blankDraft = () => ({
 function SetupSummary({ draft, estimate }) {
   const ready = draft.tvs.some(tv => tv.model === "frame" || tv.size)
   const scheduled = draft.date && draft.time
+  const wireOption = wizardCableOption(draft.cables)
   return (
     <section id="booking-estimate" tabIndex={-1} aria-labelledby="booking-estimate-title" className="scroll-mt-4 rounded-2xl border border-[#d9dde3] bg-white p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 border-b border-[#e4e7ea] pb-4">
@@ -66,10 +67,10 @@ function SetupSummary({ draft, estimate }) {
             </li>
           )
         })}
-        {draft.cables !== WIZARD_CABLES[0] && (
+        {wireOption && wireOption.amount !== 0 && (
           <li className="flex justify-between gap-2 py-3 text-sm">
-            <span>{draft.cables}{estimate.cable > 0 && draft.runs > 1 ? ` × ${draft.runs}` : ""}</span>
-            <span className="shrink-0 font-semibold">{estimate.cable ? `$${estimate.cable}+` : "To confirm"}</span>
+            <span>{wireOption.value === "unsure" ? "Wire concealment" : wireOption.label}{estimate.cable > 0 && draft.runs > 1 ? ` × ${draft.runs}` : ""}</span>
+            <span className="shrink-0 font-semibold">{estimate.cable ? `$${estimate.cable}` : "To confirm"}</span>
           </li>
         )}
         {draft.extras.length > 0 && <li className="py-3 text-sm text-muted">{draft.extras.join(" · ")}</li>}
@@ -121,6 +122,7 @@ export default function BookingWizard() {
       : !item.mount && !item.wall && wizardMounts(item.model).includes(tv.mount))
   const reviewing = step === STEPS.length - 1
   const estimate = estimateBooking(draft)
+  const wireOption = wizardCableOption(draft.cables)
 
   useEffect(() => {
     if (shouldFocus.current) {
@@ -391,11 +393,10 @@ export default function BookingWizard() {
             )}
             {step === 2 && (
               <>
-                <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?" options={WIZARD_CABLES.map((value, i) => ({
-                  value, label: value, desc: i === 0 ? "Included" : i === 2 ? `From $${BOOKING_CABLE_PRICE} per run` : "Price to confirm",
-                }))} columns={2} value={draft.cables} onChange={v => updateField("cables", v)} error={errors.cables} />
-                {draft.cables === WIZARD_CABLES[2] && draft.tvs.length > 1 && (
-                  <SelectField id="wizard-runs" label="Number of cable runs" value={String(draft.runs)}
+                <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?" options={WIZARD_CABLES}
+                  columns={2} value={draft.cables} onChange={v => updateField("cables", v)} error={errors.cables} />
+                {wireOption?.quantityLabel && draft.tvs.length > 1 && (
+                  <SelectField id="wizard-runs" label={wireOption.quantityLabel} value={String(draft.runs)} placeholder={null}
                     onChange={value => updateField("runs", Number(value))}
                     options={draft.tvs.map((_, i) => String(i + 1))} error={errors.runs} />
                 )}

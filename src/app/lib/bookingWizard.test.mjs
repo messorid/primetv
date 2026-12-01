@@ -4,7 +4,7 @@ import { estimateBooking, prepareWizardBooking, validateWizardStep } from "./boo
 
 const draft = {
   tvs: [{ model: "standard", size: "medium", mount: "I have a mount", wall: "Drywall" }, { model: "standard", size: "unsure", mount: "Not sure", wall: "Not sure" }],
-  cables: "Hide wires in the wall",
+  cables: "in-wall-kit",
   runs: 2,
   extras: ["Soundbar mounting"],
   address: { zip: "37209", street: "101 Test Road", apt: "", city: "Nashville", state: "TN" },
@@ -15,19 +15,20 @@ const draft = {
 }
 
 test("the estimate handles two runs and leaves the unknown TV for a quote", () => {
-  assert.deepEqual(estimateBooking(draft), { amount: 250, cable: 140, confirm: true })
+  assert.deepEqual(estimateBooking(draft), { amount: 610, cable: 500, confirm: true })
   assert.ok(validateWizardStep(2, { ...draft, runs: 3 }).runs)
 })
 
 test("a Frame TV keeps its model and measurements with no standard TV price", () => {
   const frame = { ...draft.tvs[1], model: "frame", size: "large", measurements: "57 in wide × 33 in high" }
   const mixed = { ...draft, tvs: [draft.tvs[0], frame] }
-  assert.equal(estimateBooking(mixed).amount, 250)
+  assert.equal(estimateBooking(mixed).amount, 610)
   assert.equal(estimateBooking(mixed).confirm, true)
   const { booking } = prepareWizardBooking(mixed)
   assert.equal(booking.tvs[0].model, "standard")
   assert.equal(booking.tvs[1].model, "frame")
   assert.equal(booking.tvs[1].measurements, frame.measurements)
+  assert.match(booking.tvs[0].comments, /In-wall cable concealment kit × 2/)
   assert.ok(validateWizardStep(0, { ...draft, tvs: [{ ...frame, model: "" }] })["model-0"])
 })
 
@@ -38,7 +39,7 @@ test("the booking keeps each selected TV size and quotes sizes without a fixed p
     { ...draft.tvs[0], size: "80-to-85", model: "frame" },
     { ...draft.tvs[0], size: "100" },
   ]
-  const bookingDraft = { ...draft, tvs, cables: "Keep wires visible", extras: [] }
+  const bookingDraft = { ...draft, tvs, cables: "visible", extras: [] }
   assert.deepEqual(estimateBooking(bookingDraft), { amount: 150, cable: 0, confirm: true })
   const { booking } = prepareWizardBooking(bookingDraft)
   assert.deepEqual(booking.tvs.map(tv => tv.size), ["56–69″", "70–75″", "80–85″", "100″"])
@@ -50,12 +51,22 @@ test("a seven-TV request validates every TV and keeps all cable runs", () => {
   const { booking } = prepareWizardBooking(largeBooking)
   assert.equal(booking.tvs.length, 7)
   assert.equal(booking.cableConcealment, 7)
-  assert.deepEqual(estimateBooking(largeBooking), { amount: 1260, cable: 490, confirm: true })
+  assert.deepEqual(estimateBooking(largeBooking), { amount: 2520, cable: 1750, confirm: true })
 
   tvs[6].size = ""
   assert.deepEqual(validateWizardStep(0, largeBooking, 0), {})
   assert.ok(validateWizardStep(0, largeBooking, 6)["size-6"])
   assert.ok(prepareWizardBooking(largeBooking).errors["size-6"])
+})
+
+test("surface raceways add $40 per run and record the chosen wire service", () => {
+  const tv = draft.tvs[0]
+  const bookingDraft = { ...draft, cables: "raceway", extras: [], tvs: [tv, tv] }
+  assert.deepEqual(estimateBooking(bookingDraft), { amount: 300, cable: 80, confirm: false })
+  const { booking } = prepareWizardBooking(bookingDraft)
+  assert.equal(booking.cableConcealment, 2)
+  assert.match(booking.tvs[0].comments, /surface raceway × 2/)
+  assert.ok(validateWizardStep(2, { ...bookingDraft, runs: 0 }).runs)
 })
 
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {
