@@ -13,7 +13,8 @@ export default function RootContent({ children }) {
   // The admin, the job closeout (handed to a customer to sign) and the crew
   // page are
   // tools, not marketing pages: no site header, footer or call-to-action bar.
-  const bare = path.startsWith("/admin") || path.startsWith("/job/") || path.startsWith("/crew/") || path === "/book/preview"
+  const bare = path.startsWith("/admin") || path.startsWith("/job/") || path.startsWith("/crew/") ||
+    path === "/book/preview" || path === "/quick-quote/preview"
 
   if (bare) return <MotionConfig reducedMotion="user">{children}</MotionConfig>
 

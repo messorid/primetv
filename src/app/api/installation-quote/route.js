@@ -5,16 +5,7 @@ import { notifyWhatsApp } from "../../lib/whatsapp.js"
 import { quoteAlert } from "../../lib/whatsappAlerts.js"
 import { runAfterResponse } from "../../lib/afterResponse.js"
 import { teamToNotify } from "../../lib/staff.js"
-
-const SERVICE_LABELS = {
-  furniture:     "Furniture Assembly",
-  mirror_picture: "Picture / Mirror Hanging",
-  shelves_wall:  "Shelves / Wall Installation",
-  ceiling_fan:   "Ceiling Fan Installation",
-  gazebo:        "Gazebo / Pergola Assembly",
-  playset:       "Playground / Playset Installation",
-  other:         "Other Installation",
-}
+import { INSTALLATION_SERVICE_LABELS } from "../../lib/quoteServices.js"
 
 export async function POST(request) {
   try {
@@ -24,7 +15,7 @@ export async function POST(request) {
       return Response.json({ ok: false, error: "Missing contact info" }, { status: 400 })
     }
 
-    const serviceLabel = SERVICE_LABELS[service] || service
+    const serviceLabel = INSTALLATION_SERVICE_LABELS[service] || service
 
     // El lead se guarda antes del correo, para que quede en el panel aunque
     // el envio falle. Un fallo de base de datos no rompe el formulario.
