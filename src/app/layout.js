@@ -3,6 +3,7 @@ import "./globals.css"
 import { Toaster } from "react-hot-toast"
 import Script from "next/script"
 import RootContent from "./components/RootContent"
+import { homeFormLinks } from "./lib/homeFormLinks"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -81,7 +82,7 @@ if (!location.pathname.startsWith('/job/') && !location.pathname.startsWith('/cr
           />
         </noscript>
 
-        <RootContent>{children}</RootContent>
+        <RootContent homeFormLinks={homeFormLinks}>{children}</RootContent>
         <Toaster position="top-center" />
       </body>
     </html>

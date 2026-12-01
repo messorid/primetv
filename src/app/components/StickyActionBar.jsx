@@ -20,7 +20,7 @@ function trackEvent(type) {
 // The bar fixed to the bottom of the screen: the four things a visitor wants
 // to do next, each a full-size target (at least 52px tall) with an icon and a
 // word, rather than two buttons and two 20px "Call" / "Text" chips.
-export default function StickyActionBar() {
+export default function StickyActionBar({ bookingHref = "/book", quoteHref = "/quick-quote" }) {
   const page = () => (typeof window !== "undefined" ? window.location.pathname : "/")
   const item = "flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl text-[13px] font-bold active:scale-[0.97] transition-transform"
   return (
@@ -39,13 +39,13 @@ export default function StickyActionBar() {
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5m-9 6l2.5-3H18a3 3 0 003-3V7a3 3 0 00-3-3H6a3 3 0 00-3 3v10z" /></svg>
             Text
           </a>
-          <Link href="/quick-quote"
+          <Link href={quoteHref}
             onClick={() => gtag("event", "quote_form_start", { event_category: "engagement", page_path: page(), placement: "sticky_bar", form_name: "quick_quote" })}
             className={`${item} text-ink hover:bg-soft`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 7h6m-6 4h6m-6 4h3M6 3h12a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" /></svg>
             Quote
           </Link>
-          <Link href="/book"
+          <Link href={bookingHref}
             onClick={() => gtag("event", "booking_start", { event_category: "engagement", page_path: page(), placement: "sticky_bar", form_name: "booking_form" })}
             className={`${item} bg-brand text-white hover:bg-brand-dark`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>

@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowRight, ShieldCheck, Star, Wrench } from "lucide-re
 import BlackFridayHero from "./BlackFridayHero"
 import { ButtonLink } from "./ui/Section"
 import { BLACK_FRIDAY_ON } from "../lib/blackFriday"
+import { homeFormLinks } from "../lib/homeFormLinks"
 import { PHOTOS } from "../lib/photos"
 
 export default function HeroSection() {
@@ -27,10 +28,10 @@ export default function HeroSection() {
               <span>for standard mounting</span>
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
-              <ButtonLink href="/book" size="sm" className="whitespace-nowrap sm:text-base">
+              <ButtonLink href={homeFormLinks.booking} size="sm" className="whitespace-nowrap sm:text-base">
                 Book online <ArrowRight aria-hidden="true" size={16} className="hidden sm:block" />
               </ButtonLink>
-              <ButtonLink href="#quick-quote" variant="outlineDark" size="sm" className="whitespace-nowrap sm:text-base">
+              <ButtonLink href={homeFormLinks.quote} variant="outlineDark" size="sm" className="whitespace-nowrap sm:text-base">
                 Free quote
               </ButtonLink>
             </div>

@@ -34,7 +34,7 @@ const navLinks = [
   { label: "Contact", href: "/contact" },
 ]
 
-export default function Navbar() {
+export default function Navbar({ bookingHref = "/book" }) {
   const pathname = usePathname()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -259,7 +259,7 @@ export default function Navbar() {
               (615) 669-0251
             </a>
             <Link
-              href="/book"
+              href={bookingHref}
               className="inline-flex items-center gap-2 rounded-full bg-[#E50914] px-5 py-2.5 text-sm font-bold text-white hover:bg-red-700 shadow-lg shadow-red-500/20 hover:shadow-red-500/40 transition-all"
             >
               Book Now
@@ -268,7 +268,7 @@ export default function Navbar() {
 
           {/* MOBILE TOGGLE */}
           <div className="flex items-center gap-3 xl:hidden">
-            <Link href="/book" className="hidden min-h-11 items-center rounded-full bg-brand px-4 text-sm font-bold text-white hover:bg-brand-dark lg:inline-flex">
+            <Link href={bookingHref} className="hidden min-h-11 items-center rounded-full bg-brand px-4 text-sm font-bold text-white hover:bg-brand-dark lg:inline-flex">
               Book Now
             </Link>
             <button
@@ -345,7 +345,7 @@ export default function Navbar() {
                     (615) 669-0251
                   </a>
                   <Link
-                    href="/book"
+                    href={bookingHref}
                     className="flex items-center justify-center w-full rounded-xl bg-[#E50914] py-3 text-sm font-bold text-white hover:bg-red-700 transition shadow-lg shadow-red-500/20"
                   >
                     Book Installation
