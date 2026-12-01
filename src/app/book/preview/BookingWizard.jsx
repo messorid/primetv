@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
-import { ArrowDown, ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Tv } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowRight, Check, Copy, RotateCcw, Tv } from "lucide-react"
 import { MiniCalendar, TimeSlots } from "@/app/components/DateTimePicker"
 import {
   CheckboxField, ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextField, ZipField,
@@ -13,20 +13,27 @@ import {
   estimateBooking, nashvilleToday, validateWizardStep, wizardMounts,
 } from "@/app/lib/bookingWizard"
 import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
+import { PHONE_HREF } from "@/app/lib/tvModels"
 
 const STEPS = [
-  { label: "TVs", title: "Which TVs are we mounting?", description: "Choose the type and size of each TV. You can add up to five." },
+  { label: "TVs", title: "Which TVs are we mounting?", description: "Choose the type and size of each TV." },
   { label: "Mount & wall", title: "How will we mount them?", description: "Tell us about the bracket and the surface for each TV." },
   { label: "Extras", title: "Want to add anything?", description: "Choose what to do with the wires and add any other services you need." },
   { label: "Schedule", title: "Where and when?", description: "Enter the service address and pick your preferred appointment." },
   { label: "Review", title: "Review and request your booking", description: "Confirm your contact details and check your setup before submitting." },
 ]
 const SIZE_OPTIONS = WIZARD_SIZES.map(size => ({ ...size, desc: size.amount ? `From $${size.amount}` : "Price to confirm" }))
+const QUANTITIES = ["1", "2", "3", "4", "5", { value: "6+", label: "6 or more" }]
+const quantityChoice = count => count > 5 ? "6+" : String(count)
+const tvDetails = tv => [
+  WIZARD_MODELS.find(model => model.value === tv.model)?.label,
+  WIZARD_SIZES.find(size => size.value === tv.size)?.label,
+].filter(Boolean).join(" · ")
 const CHANNELS = ["Google", "Facebook", "Instagram", "TikTok", "YouTube", { value: "Friend", label: "Friend or referral" }, "Other"]
 const DISPLAY_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
 const emptyTv = id => ({ id, model: "", size: "", measurements: "", mount: "", wall: "" })
 const blankDraft = () => ({
-  tvs: [emptyTv(1)], cables: WIZARD_CABLES[0], runs: 1, extras: [],
+  tvs: [], cables: WIZARD_CABLES[0], runs: 1, extras: [],
   address: { zip: "", street: "", apt: "", city: "", state: "TN" },
   date: "", time: "",
   info: { firstName: "", lastName: "", phone: "", email: "", referral: "", smsConsent: false, agreed: false },
@@ -42,15 +49,17 @@ function SetupSummary({ draft, estimate }) {
         <Tv aria-hidden="true" size={20} className="text-brand-dark" />
       </div>
       {!ready && <p className="py-4 text-sm text-muted">Select a TV size to see pricing.</p>}
-      <ul className="divide-y divide-[#e4e7ea]">
-        {draft.tvs.filter(tv => tv.model === "frame" || tv.size).map(tv => {
+      <ul tabIndex={ready && draft.tvs.length > 5 ? 0 : undefined} aria-label="Installation items"
+        className={`divide-y divide-[#e4e7ea]${draft.tvs.length > 5 ? " max-h-80 overflow-y-auto pr-2" : ""}`}>
+        {draft.tvs.map((tv, index) => {
+          if (tv.model !== "frame" && !tv.size) return null
           const option = WIZARD_SIZES.find(size => size.value === tv.size)
           const frame = tv.model === "frame"
           const details = [tv.mount, tv.wall].filter(Boolean).join(" · ")
           return (
             <li key={tv.id} className="py-3">
               <div className="flex justify-between gap-3 text-sm font-semibold">
-                <span>{frame ? ["Frame TV", option?.label].filter(Boolean).join(" · ") : option.label}</span>
+                <span>{draft.tvs.length > 1 && `TV ${index + 1} · `}{tvDetails(tv)}</span>
                 <span className="shrink-0">{!frame && option?.amount ? `$${option.amount}+` : "To confirm"}</span>
               </div>
               {details && <p className="mt-0.5 text-sm text-muted">{details}</p>}
@@ -82,22 +91,44 @@ function SetupSummary({ draft, estimate }) {
 export default function BookingWizard() {
   const [draft, setDraft] = useState(blankDraft)
   const [step, setStep] = useState(0)
+  const [editingCount, setEditingCount] = useState(true)
+  const [quantity, setQuantity] = useState("")
+  const [customQuantity, setCustomQuantity] = useState("")
+  const [tvIndex, setTvIndex] = useState(0)
+  const [copyMessage, setCopyMessage] = useState("")
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
   const [done, setDone] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const heading = useRef(null)
+  const tvHeading = useRef(null)
   const shouldFocus = useRef(false)
-  const nextId = useRef(2)
+  const countScreen = step === 0 && editingCount
+  const quantityInput = quantity === "6+" ? customQuantity : quantity
+  const requestedCount = Number(quantityInput)
+  const tv = draft.tvs[tvIndex]
+  const editingTv = step < 2 && !countScreen && Boolean(tv)
+  const previousTv = draft.tvs[tvIndex - 1]
+  const incompleteTvs = editingTv ? draft.tvs.flatMap((_, index) =>
+    Object.keys(validateWizardStep(step, draft, index)).length ? [index] : [],
+  ) : []
+  const nextTv = incompleteTvs.find(index => index > tvIndex) ?? incompleteTvs.find(index => index < tvIndex)
+  const canCopy = editingTv && previousTv && !incompleteTvs.includes(tvIndex - 1) &&
+    (step === 0 || wizardMounts(tv?.model).includes(previousTv.mount))
+  const copyToRemaining = editingTv && !incompleteTvs.includes(tvIndex) && tvIndex < draft.tvs.length - 1 &&
+    draft.tvs.slice(tvIndex + 1).every(item => step === 0
+      ? !item.model && !item.size
+      : !item.mount && !item.wall && wizardMounts(item.model).includes(tv.mount))
   const reviewing = step === STEPS.length - 1
   const estimate = estimateBooking(draft)
 
   useEffect(() => {
     if (shouldFocus.current) {
+      const target = shouldFocus.current === "tv" ? tvHeading.current : heading.current
       shouldFocus.current = false
-      heading.current?.focus()
+      target?.focus()
     }
-  }, [step, done])
+  }, [step, done, tvIndex, countScreen])
 
   function updateField(key, value, section) {
     setErrors(current => {
@@ -125,27 +156,77 @@ export default function BookingWizard() {
     }))
   }
 
-  function removeTv(index) {
+  function openTv(index) {
     setErrors({})
+    setCopyMessage("")
+    shouldFocus.current = "tv"
+    setTvIndex(index)
+  }
+
+  function changeQuantity() {
+    const count = draft.tvs.length
+    setQuantity(quantityChoice(count))
+    setCustomQuantity(count > 5 ? String(count) : "")
+    setErrors({})
+    shouldFocus.current = true
+    setEditingCount(true)
+  }
+
+  function saveQuantity() {
+    if (!/^\d+$/.test(quantityInput) || requestedCount < (quantity === "6+" ? 6 : 1) || requestedCount > WIZARD_MAX_TVS) {
+      setErrors(quantity === "6+"
+        ? { count: `Enter a whole number from 6 to ${WIZARD_MAX_TVS}.` }
+        : { quantity: "Choose how many TVs you want to mount." })
+      return
+    }
     setDraft(current => ({
-      ...current, runs: Math.min(current.runs, current.tvs.length - 1),
-      tvs: current.tvs.filter((_, i) => i !== index),
+      ...current,
+      runs: Math.min(current.runs, requestedCount),
+      tvs: Array.from({ length: requestedCount }, (_, index) => current.tvs[index] ?? emptyTv(index + 1)),
+    }))
+    openTv(Math.min(tvIndex, requestedCount - 1))
+    setEditingCount(false)
+  }
+
+  function copyTv(source, remaining = false) {
+    setErrors({})
+    setCopyMessage(remaining ? "Details copied to all remaining TVs." : `Details copied from TV ${tvIndex}.`)
+    setDraft(current => ({
+      ...current,
+      tvs: current.tvs.map((item, index) => {
+        if (remaining ? index <= tvIndex : index !== tvIndex) return item
+        if (step === 1) return { ...item, mount: source.mount, wall: source.wall }
+        return {
+          ...item, model: source.model, size: source.size, measurements: source.measurements,
+          mount: wizardMounts(source.model).includes(item.mount) ? item.mount : "",
+        }
+      }),
     }))
   }
 
-  function goTo(next) {
+  function goTo(next, index = 0) {
     setErrors({})
+    setCopyMessage("")
     setErrorMessage("")
     shouldFocus.current = true
+    setTvIndex(index)
     setStep(next)
+  }
+
+  function back() {
+    if (editingTv && tvIndex > 0) openTv(tvIndex - 1)
+    else if (step === 0) changeQuantity()
+    else goTo(step - 1)
   }
 
   async function advance(event) {
     event.preventDefault()
     if (sending) return
-    const issues = validateWizardStep(step, draft)
+    if (countScreen) { saveQuantity(); return }
+    const issues = validateWizardStep(step, draft, editingTv ? tvIndex : undefined)
     setErrors(issues)
     if (Object.keys(issues).length) return
+    if (editingTv && nextTv !== undefined) { openTv(nextTv); return }
     if (!reviewing) { goTo(step + 1); return }
 
     setSending(true)
@@ -160,8 +241,11 @@ export default function BookingWizard() {
         shouldFocus.current = true
         setDone(true)
       } else if (result.errors) {
-        goTo(result.step ?? step)
-        setErrors(result.errors)
+        const errorStep = result.step ?? step
+        const firstTvError = Object.keys(result.errors).map(key => key.match(/^(?:model|size|mount|wall)-(\d+)$/)).find(Boolean)
+        const index = firstTvError ? Number(firstTvError[1]) : 0
+        goTo(errorStep, index)
+        setErrors(firstTvError ? validateWizardStep(errorStep, draft, index) : result.errors)
       } else {
         setErrorMessage("Could not complete the preview. Please try again.")
       }
@@ -174,7 +258,9 @@ export default function BookingWizard() {
 
   function reset() {
     setDraft(blankDraft())
-    nextId.current = 2
+    setEditingCount(true)
+    setQuantity("")
+    setCustomQuantity("")
     setDone(false)
     goTo(0)
   }
@@ -183,7 +269,8 @@ export default function BookingWizard() {
     <TextField id={`wizard-${key}`} label={label} value={draft[section][key]}
       onChange={value => updateField(key, value, section)} error={errors[key]} {...props} />
   )
-  const submitLabel = sending ? "Submitting…" : reviewing ? "Submit test booking" : "Continue"
+  const submitLabel = sending ? "Submitting…" : reviewing ? "Submit test booking" : nextTv === undefined ? "Continue" : "Next TV"
+  const showBack = step > 0 || editingTv
 
   if (done) return (
     <div className="mx-auto max-w-2xl px-4 py-14 sm:py-20">
@@ -221,46 +308,87 @@ export default function BookingWizard() {
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-7">
         <form id="booking-wizard-form" noValidate onSubmit={advance} className="min-w-0 rounded-2xl border border-[#d9dde3] bg-white p-4 sm:p-7 lg:p-8">
           <p className="mb-2 text-sm font-bold text-brand-dark">Step {step + 1} of {STEPS.length}</p>
-          <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight sm:text-4xl">{STEPS[step].title}</h1>
-          <p className="mb-6 mt-2 text-base text-muted">{STEPS[step].description}</p>
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight sm:text-4xl">
+            {countScreen ? "How many TVs are we mounting?" : STEPS[step].title}
+          </h1>
+          <p className="mb-6 mt-2 text-base text-muted">
+            {countScreen ? "Choose the total number of TVs for this appointment." : STEPS[step].description}
+          </p>
           <fieldset disabled={sending} className="min-w-0 space-y-5">
             <legend className="sr-only">{STEPS[step].label}</legend>
-            {step === 0 && (
+            {countScreen && (
               <>
-                {draft.tvs.map((tv, index) => (
-                  <div key={tv.id} className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-3 sm:p-4">
-                    {draft.tvs.length > 1 && <button type="button" onClick={() => removeTv(index)}
-                      className="mb-1 min-h-9 text-sm font-semibold text-brand-dark underline underline-offset-2">Remove TV {index + 1}</button>}
-                    <ChoiceGroup id={`wizard-model-${index}`} legend={`TV ${index + 1} type`} options={WIZARD_MODELS}
-                      columns={2} value={tv.model} onChange={v => updateTv(index, "model", v)} error={errors[`model-${index}`]} />
-                    {tv.model && <ChoiceGroup id={`wizard-size-${index}`} legend={`TV ${index + 1} size`}
-                      options={tv.model === "frame" ? WIZARD_SIZES : SIZE_OPTIONS}
-                      columns={2} value={tv.size} onChange={v => updateTv(index, "size", v)} error={errors[`size-${index}`]} />}
-                    {tv.model === "frame" && <TextField id={`wizard-measurements-${index}`} label="Frame TV measurements" optional
-                      value={tv.measurements} maxLength={120} placeholder="e.g. 57 in wide × 33 in high"
-                      hint="We’ll confirm the price for your Frame TV before the visit."
-                      onChange={v => updateTv(index, "measurements", v)} />}
-                  </div>
-                ))}
-                {draft.tvs.length < WIZARD_MAX_TVS && (
-                  <button type="button" onClick={() => {
-                    const tv = emptyTv(nextId.current++)
-                    setDraft(current => ({ ...current, tvs: [...current.tvs, tv] }))
-                  }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b6bbc3] px-4 text-sm font-bold">
-                    <Plus aria-hidden="true" size={17} /> Add another TV
-                  </button>
+                <ChoiceGroup id="wizard-quantity" legend="Number of TVs" columns={3} options={QUANTITIES}
+                  value={quantity} onChange={value => { setQuantity(value); setErrors({}) }} error={errors.quantity} />
+                {quantity === "6+" && (
+                  <TextField id="wizard-count" label="Total TVs" inputMode="numeric" maxLength={3}
+                    value={customQuantity} onChange={value => { setCustomQuantity(value); setErrors({}) }} error={errors.count}
+                    className="max-w-48" />
+                )}
+                {requestedCount > WIZARD_MAX_TVS && (
+                  <p className="text-sm text-muted">
+                    For more than {WIZARD_MAX_TVS} TVs, <a href={PHONE_HREF} className="font-semibold text-brand-dark underline">call us to book</a>.
+                  </p>
+                )}
+                {requestedCount > 0 && requestedCount < draft.tvs.length && (
+                  <p className="text-sm text-muted">Reducing the quantity removes the last TVs from this request.</p>
                 )}
               </>
             )}
-            {step === 1 && draft.tvs.map((tv, index) => (
-              <section key={tv.id} className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-4">
-                <h2 className="font-bold">TV {index + 1} · {tv.model === "frame" && "Frame TV · "}{WIZARD_SIZES.find(s => s.value === tv.size)?.label}</h2>
-                <ChoiceGroup id={`wizard-mount-${index}`} legend="What mount will we use?" options={wizardMounts(tv.model).map((value, i) => ({ value, label: value, desc: i === 0 ? "You provide it" : "Price to confirm" }))}
-                  columns={2} value={tv.mount} onChange={v => updateTv(index, "mount", v)} error={errors[`mount-${index}`]} />
-                <ChoiceGroup id={`wizard-wall-${index}`} legend="What kind of wall?" options={WIZARD_WALLS.map((value, i) => ({ value, label: value, desc: i === 0 ? "Standard installation" : "Price to confirm" }))}
-                  columns={2} value={tv.wall} onChange={v => updateTv(index, "wall", v)} error={errors[`wall-${index}`]} />
-              </section>
-            ))}
+            {editingTv && (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                  {draft.tvs.length > 1 && (
+                    <SelectField id="wizard-tv-picker" label="Jump to a TV" value={String(tvIndex)}
+                      placeholder={null} onChange={value => openTv(Number(value))}
+                      options={draft.tvs.map((item, index) => ({
+                        value: String(index), label: [`TV ${index + 1}`, tvDetails(item)].filter(Boolean).join(" · "),
+                      }))} />
+                  )}
+                  {step === 0 && <button type="button" onClick={changeQuantity}
+                    className="min-h-11 text-sm font-semibold text-brand-dark underline underline-offset-2">Change TV quantity</button>}
+                </div>
+                <section className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-3 sm:p-4">
+                  <div>
+                    <h2 ref={tvHeading} tabIndex={-1} className="scroll-mt-6 text-xl font-bold">TV {tvIndex + 1} of {draft.tvs.length}</h2>
+                    {step === 1 && <p className="mt-1 text-sm text-muted">{tvDetails(tv)}</p>}
+                  </div>
+                  {canCopy && (
+                    <button type="button" onClick={() => copyTv(previousTv)}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b6bbc3] bg-white px-3 text-left text-sm font-bold">
+                      <Copy aria-hidden="true" size={16} /> Copy {step === 0 ? "type and size" : "mount and wall"} from TV {tvIndex}
+                    </button>
+                  )}
+                  {step === 0 ? (
+                    <>
+                      <ChoiceGroup id={`wizard-model-${tvIndex}`} legend={`TV ${tvIndex + 1} type`} options={WIZARD_MODELS}
+                        columns={2} value={tv.model} onChange={v => updateTv(tvIndex, "model", v)} error={errors[`model-${tvIndex}`]} />
+                      {tv.model && <ChoiceGroup id={`wizard-size-${tvIndex}`} legend={`TV ${tvIndex + 1} size`}
+                        options={tv.model === "frame" ? WIZARD_SIZES : SIZE_OPTIONS}
+                        columns={2} value={tv.size} onChange={v => updateTv(tvIndex, "size", v)} error={errors[`size-${tvIndex}`]} />}
+                      {tv.model === "frame" && <TextField id={`wizard-measurements-${tvIndex}`} label="Frame TV measurements" optional
+                        value={tv.measurements} maxLength={120} placeholder="e.g. 57 in wide × 33 in high"
+                        hint="We’ll confirm the price for your Frame TV before the visit."
+                        onChange={v => updateTv(tvIndex, "measurements", v)} />}
+                    </>
+                  ) : (
+                    <>
+                      <ChoiceGroup id={`wizard-mount-${tvIndex}`} legend="What mount will we use?" options={wizardMounts(tv.model).map((value, i) => ({ value, label: value, desc: i === 0 ? "You provide it" : "Price to confirm" }))}
+                        columns={2} value={tv.mount} onChange={v => updateTv(tvIndex, "mount", v)} error={errors[`mount-${tvIndex}`]} />
+                      <ChoiceGroup id={`wizard-wall-${tvIndex}`} legend="What kind of wall?" options={WIZARD_WALLS.map((value, i) => ({ value, label: value, desc: i === 0 ? "Standard installation" : "Price to confirm" }))}
+                        columns={2} value={tv.wall} onChange={v => updateTv(tvIndex, "wall", v)} error={errors[`wall-${tvIndex}`]} />
+                    </>
+                  )}
+                  {copyToRemaining && (
+                    <button type="button" onClick={() => { copyTv(tv, true); tvHeading.current?.focus() }}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b6bbc3] bg-white px-3 text-left text-sm font-bold">
+                      <Copy aria-hidden="true" size={16} /> Use this {step === 0 ? "type and size" : "mount and wall"} for all remaining TVs
+                    </button>
+                  )}
+                  <p role="status" className={copyMessage ? "text-sm font-semibold text-body" : "sr-only"}>{copyMessage}</p>
+                </section>
+              </>
+            )}
             {step === 2 && (
               <>
                 <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?" options={WIZARD_CABLES.map((value, i) => ({
@@ -306,6 +434,11 @@ export default function BookingWizard() {
             )}
             {reviewing && (
               <>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-[#d9dde3] bg-[#f7f8fa] px-4 py-2">
+                  <h2 className="text-sm font-bold">{draft.tvs.length} {draft.tvs.length === 1 ? "TV" : "TVs"} to mount</h2>
+                  <button type="button" onClick={() => goTo(0)} className="min-h-11 text-sm font-semibold text-brand-dark underline">Edit TVs</button>
+                  <button type="button" onClick={() => goTo(1)} className="min-h-11 text-sm font-semibold text-brand-dark underline">Edit mounts and walls</button>
+                </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {textInput("info", "firstName", "First name", { required: true, autoComplete: "given-name" })}
                   {textInput("info", "lastName", "Last name", { required: true, autoComplete: "family-name" })}
@@ -338,7 +471,7 @@ export default function BookingWizard() {
             {errorMessage && <FormAlert tone="error">{errorMessage}</FormAlert>}
           </div>
           <div className="mt-6 hidden flex-wrap items-center gap-2.5 lg:flex">
-            {step > 0 && <button type="button" onClick={() => goTo(step - 1)} disabled={sending}
+            {showBack && <button type="button" onClick={back} disabled={sending}
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[#b6bbc3] px-4 font-semibold">
               <ArrowLeft aria-hidden="true" size={16} /> Back
             </button>}
@@ -362,7 +495,7 @@ export default function BookingWizard() {
           </a>
         </div>
         <div className="flex gap-2">
-          {step > 0 && <button type="button" onClick={() => goTo(step - 1)} disabled={sending}
+          {showBack && <button type="button" onClick={back} disabled={sending}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#b6bbc3] px-3 font-semibold">
             <ArrowLeft aria-hidden="true" size={15} /> Back
           </button>}

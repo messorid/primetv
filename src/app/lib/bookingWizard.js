@@ -29,7 +29,7 @@ export const WIZARD_WALLS = ["Drywall", "Brick / Stone", "Concrete", "Tile", "Me
 export const WIZARD_CABLES = ["Keep wires visible", "External wire cover", "Hide wires in the wall", "Not sure"]
 export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
 export { BOOKING_CABLE_PRICE }
-export const WIZARD_MAX_TVS = 5
+export const WIZARD_MAX_TVS = 100
 
 const nashvilleDate = new Intl.DateTimeFormat("en-CA", {
   year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago",
@@ -46,21 +46,27 @@ const isDate = value => {
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value && value >= nashvilleToday()
 }
 
-export function validateWizardStep(step, draft) {
-  const items = Array.isArray(draft.tvs) ? draft.tvs : []
+function tvChecks(step, tv, index) {
   if (step === 0) {
-    if (!items.length || items.length > WIZARD_MAX_TVS) return { tvs: "Choose between one and five TVs." }
-    return validate(items.map((tv, index) => {
-      if (!WIZARD_MODELS.some(model => model.value === tv?.model)) {
-        return [`model-${index}`, false, `Choose the type of TV ${index + 1}.`]
-      }
-      return [`size-${index}`, WIZARD_SIZES.some(item => item.value === tv.size), `Choose a size for TV ${index + 1}.`]
-    }))
+    if (!WIZARD_MODELS.some(model => model.value === tv?.model)) {
+      return [[`model-${index}`, false, `Choose the type of TV ${index + 1}.`]]
+    }
+    return [[`size-${index}`, WIZARD_SIZES.some(item => item.value === tv.size), `Choose a size for TV ${index + 1}.`]]
   }
-  if (step === 1) return validate(items.flatMap((tv, index) => [
+  return [
     [`mount-${index}`, wizardMounts(tv?.model).includes(tv?.mount), `Choose a mount option for TV ${index + 1}.`],
     [`wall-${index}`, WIZARD_WALLS.includes(tv?.wall), `Choose a wall type for TV ${index + 1}.`],
-  ]))
+  ]
+}
+
+export function validateWizardStep(step, draft, tvIndex) {
+  const items = Array.isArray(draft.tvs) ? draft.tvs : []
+  if (step < 2) {
+    if (!items.length || items.length > WIZARD_MAX_TVS) return { tvs: `Enter a quantity from 1 to ${WIZARD_MAX_TVS}.` }
+    return validate(tvIndex === undefined
+      ? items.flatMap((tv, index) => tvChecks(step, tv, index))
+      : tvChecks(step, items[tvIndex], tvIndex))
+  }
   if (step === 2) return validate([
     ["cables", WIZARD_CABLES.includes(draft.cables), "Choose a wire option."],
     ["runs", draft.cables !== WIZARD_CABLES[2] || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= items.length), "Choose the number of cable runs."],

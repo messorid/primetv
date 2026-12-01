@@ -44,6 +44,20 @@ test("the booking keeps each selected TV size and quotes sizes without a fixed p
   assert.deepEqual(booking.tvs.map(tv => tv.size), ["56–69″", "70–75″", "80–85″", "100″"])
 })
 
+test("a seven-TV request validates every TV and keeps all cable runs", () => {
+  const tvs = Array.from({ length: 7 }, () => ({ ...draft.tvs[0] }))
+  const largeBooking = { ...draft, tvs, runs: 7 }
+  const { booking } = prepareWizardBooking(largeBooking)
+  assert.equal(booking.tvs.length, 7)
+  assert.equal(booking.cableConcealment, 7)
+  assert.deepEqual(estimateBooking(largeBooking), { amount: 1260, cable: 490, confirm: true })
+
+  tvs[6].size = ""
+  assert.deepEqual(validateWizardStep(0, largeBooking, 0), {})
+  assert.ok(validateWizardStep(0, largeBooking, 6)["size-6"])
+  assert.ok(prepareWizardBooking(largeBooking).errors["size-6"])
+})
+
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {
   const { booking } = prepareWizardBooking(draft)
   assert.equal(booking.cableConcealment, 2)
