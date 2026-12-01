@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, ArrowRight, Check } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react"
 import { ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextAreaField, TextField } from "@/app/components/forms/FormKit"
 import { QUOTE_SERVICES, QUOTE_TV_QUANTITIES, QUOTE_TV_SIZES, QUOTE_TV_TYPES, validateQuoteStep } from "@/app/lib/quickQuoteWizard"
 
@@ -15,6 +15,7 @@ const BUTTON = "inline-flex min-h-12 items-center justify-center gap-2 rounded-x
 export default function QuickQuoteWizard() {
   const [draft, setDraft] = useState(EMPTY_QUOTE)
   const [step, setStep] = useState(0)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState("idle")
   const heading = useRef(null)
@@ -93,13 +94,18 @@ export default function QuickQuoteWizard() {
     id: `quote-${name}`, value: draft[name], error: errors[name],
     onChange: value => update(name, value),
   })
+  const notes = (
+    <TextAreaField {...field("notes")} label={isTv ? "Anything else?" : "What do you need installed?"}
+      optional={draft.service !== "other"} required={draft.service === "other"} rows={3} maxLength={1000}
+      placeholder={isTv ? "e.g. 65-inch TV on drywall, with wires hidden" : "e.g. a large mirror in the hallway"} />
+  )
 
   if (done) return (
     <section className="mx-auto max-w-2xl rounded-2xl border border-[#d9dde3] bg-white p-5 sm:p-8">
       <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-red-50 text-brand-dark"><Check aria-hidden="true" /></span>
       <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">Your test quote is complete</h1>
       <p className="mt-2 text-muted">This preview did not save a quote or send any messages.</p>
-      <button type="button" onClick={() => { setDraft(EMPTY_QUOTE); goTo(0) }}
+      <button type="button" onClick={() => { setDraft(EMPTY_QUOTE); setDetailsOpen(false); goTo(0) }}
         className={`${BUTTON} mt-6 bg-[#15171c] text-white`}>Start over</button>
     </section>
   )
@@ -122,25 +128,32 @@ export default function QuickQuoteWizard() {
         <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight sm:text-4xl">
           {step === 0 ? "What can we help you install?" : "Where should we send your quote?"}
         </h1>
-        <fieldset disabled={sending} className="mt-6 min-w-0 space-y-5">
+        <fieldset disabled={sending} className={`mt-6 min-w-0 ${step === 0 ? "space-y-4 sm:space-y-5" : "space-y-5"}`}>
           <legend className="sr-only">{STEPS[step]}</legend>
           {step === 0 ? (
             <>
-              <SelectField {...field("service")} label="Service" options={QUOTE_SERVICES} placeholder={null} required
-                onChange={value => { update("service", value); setErrors({}) }} />
+              <div className={isTv ? "grid items-end gap-3 min-[360px]:grid-cols-[minmax(0,1fr)_6.5rem]" : undefined}>
+                <SelectField {...field("service")} label="Service" options={QUOTE_SERVICES} placeholder={null} required
+                  onChange={value => { update("service", value); setErrors({}) }} />
+                {isTv && <SelectField {...field("quantity")} label="Number of TVs" options={QUOTE_TV_QUANTITIES} placeholder={null}
+                  className="max-w-40" required onChange={updateQuantity} />}
+              </div>
               {isTv && (
                 <>
-                  <SelectField {...field("quantity")} label="Number of TVs" options={QUOTE_TV_QUANTITIES} placeholder={null}
-                    className="max-w-40" required onChange={updateQuantity} />
                   <ChoiceGroup {...field("type")} legend="TV type" required columns={2} size="sm"
                     options={QUOTE_TV_TYPES.filter(option => multipleTvs || option.value !== "mixed")} />
                   <SelectField {...field("size")} label="TV size" required
                     options={QUOTE_TV_SIZES.filter(option => multipleTvs || option.value !== "mixed")} />
                 </>
               )}
-              <TextAreaField {...field("notes")} label={isTv ? "Anything else?" : "What do you need installed?"}
-                optional={draft.service !== "other"} required={draft.service === "other"} rows={3} maxLength={1000}
-                placeholder={isTv ? "e.g. 65-inch TV on drywall, with wires hidden" : "e.g. a large mirror in the hallway"} />
+              {draft.service === "other" ? notes : (
+                <details open={detailsOpen} onToggle={event => setDetailsOpen(event.currentTarget.open)} className="group">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-brand-dark underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+                    Add details (optional) <ChevronDown aria-hidden="true" size={16} className="group-open:rotate-180" />
+                  </summary>
+                  <div className="mt-2">{notes}</div>
+                </details>
+              )}
             </>
           ) : (
             <>
@@ -155,7 +168,7 @@ export default function QuickQuoteWizard() {
           <div className="mt-5"><ErrorSummary errors={errors} onJump={key => document.getElementById(`quote-${key}`)?.focus()} /></div>
         )}
         {status === "error" && <div className="mt-5"><FormAlert tone="error">Could not submit the test quote. Your answers are still here.</FormAlert></div>}
-        <div className="mt-6 flex flex-wrap gap-2.5">
+        <div className={`flex flex-wrap gap-2.5 ${step === 0 ? "mt-3 sm:mt-6" : "mt-6"}`}>
           {step === 1 && (
             <button type="button" disabled={sending} onClick={() => goTo(0)} className={`${BUTTON} border border-[#b6bbc3]`}>
               <ArrowLeft aria-hidden="true" size={16} /> Back

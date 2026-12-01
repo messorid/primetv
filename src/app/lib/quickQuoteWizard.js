@@ -7,7 +7,7 @@ export const QUOTE_SERVICES = [
   ...Object.entries(INSTALLATION_SERVICE_LABELS).map(([value, label]) => ({ value, label })),
 ]
 export const QUOTE_TV_TYPES = [
-  ...WIZARD_MODELS,
+  ...WIZARD_MODELS.map(model => model.value === "frame" ? { ...model, desc: "Samsung The Frame or similar" } : model),
   { value: "mixed", label: "Standard and Frame TVs" },
   { value: "unsure", label: "Not sure" },
 ]
