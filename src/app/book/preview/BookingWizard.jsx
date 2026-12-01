@@ -295,6 +295,11 @@ export default function BookingWizard({ preview = true }) {
   )
   const submitLabel = sending ? "Submitting…" : reviewing ? (preview ? "Submit test booking" : "Request booking") : nextTv === undefined ? "Continue" : "Next TV"
   const showBack = step > 0 || editingTv
+  const alternativeBooking = (
+    <Link href={preview ? "/get-installation-quote" : "/book?classic=1"} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-dark underline underline-offset-4">
+      {preview ? "Other installations" : "Packages, coupons and other services"} <ArrowRight aria-hidden="true" size={15} />
+    </Link>
+  )
 
   if (done) return (
     <div className="mx-auto max-w-2xl px-4 py-14 sm:py-20">
@@ -315,14 +320,14 @@ export default function BookingWizard({ preview = true }) {
   )
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-36 pt-6 sm:px-8 sm:pt-8 lg:pb-16">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {preview && <p className="text-sm font-semibold text-muted">Booking preview <span className="font-normal">· Test submissions only</span></p>}
-        <Link href={preview ? "/get-installation-quote" : "/book?classic=1"} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-dark underline underline-offset-4">
-          {preview ? "Other installations" : "Packages, coupons and other services"} <ArrowRight aria-hidden="true" size={15} />
-        </Link>
-      </div>
-      <nav aria-label="Booking progress" className="mb-8">
+    <div className={`mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-8 ${countScreen ? "pb-8" : "pb-36 lg:pb-16"}`}>
+      {(preview || !countScreen) && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {preview && <p className="text-sm font-semibold text-muted">Booking preview <span className="font-normal">· Test submissions only</span></p>}
+          {!countScreen && alternativeBooking}
+        </div>
+      )}
+      <nav aria-label="Booking progress" className={countScreen ? "mb-5 sm:mb-8" : "mb-8"}>
         <ol className="grid grid-cols-5 gap-1.5 sm:gap-3">
           {STEPS.map(({ label }, index) => (
             <li key={label} aria-current={index === step ? "step" : undefined}>
@@ -333,20 +338,18 @@ export default function BookingWizard({ preview = true }) {
         </ol>
       </nav>
 
-      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-7">
+      <div className={`grid min-w-0 items-start gap-5 lg:gap-7 ${countScreen ? "max-w-3xl" : "lg:grid-cols-[minmax(0,1fr)_320px]"}`}>
         <form id="booking-wizard-form" noValidate onSubmit={advance} className="min-w-0 rounded-2xl border border-[#d9dde3] bg-white p-4 sm:p-7 lg:p-8">
           <p className="mb-2 text-sm font-bold text-brand-dark">Step {step + 1} of {STEPS.length}</p>
-          <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight sm:text-4xl">
+          <h1 ref={heading} tabIndex={-1} className={`text-3xl font-black tracking-tight sm:text-4xl ${countScreen ? "mb-4" : ""}`}>
             {countScreen ? "How many TVs are we mounting?" : STEPS[step].title}
           </h1>
-          <p className="mb-6 mt-2 text-base text-muted">
-            {countScreen ? "Choose the total number of TVs for this appointment." : STEPS[step].description}
-          </p>
+          {!countScreen && <p className="mb-6 mt-2 text-base text-muted">{STEPS[step].description}</p>}
           <fieldset disabled={sending} className="min-w-0 space-y-5">
             <legend className="sr-only">{STEPS[step].label}</legend>
             {countScreen && (
               <>
-                <ChoiceGroup id="wizard-quantity" legend="Number of TVs" columns={3} options={QUANTITIES}
+                <ChoiceGroup id="wizard-quantity" legend="Number of TVs" columns={3} size="sm" options={QUANTITIES}
                   value={quantity} onChange={value => { setQuantity(value); setErrors({}) }} error={errors.quantity} />
                 {quantity === "6+" && (
                   <TextField id="wizard-count" label="Total TVs" inputMode="numeric" maxLength={3}
@@ -494,14 +497,16 @@ export default function BookingWizard({ preview = true }) {
               </>
             )}
           </fieldset>
-          <div className="mt-5 space-y-3">
-            {Object.keys(errors).length > 0 && <ErrorSummary errors={errors} onJump={key => {
-              const target = document.getElementById(`wizard-${key}`) || (key === "time" ? document.getElementById("wizard-date") : null)
-              target?.focus()
-            }} />}
-            {errorMessage && <FormAlert tone="error">{errorMessage}</FormAlert>}
-          </div>
-          <div className="mt-6 hidden flex-wrap items-center gap-2.5 lg:flex">
+          {(Object.keys(errors).length > 0 || errorMessage) && (
+            <div className="mt-5 space-y-3">
+              {Object.keys(errors).length > 0 && <ErrorSummary errors={errors} onJump={key => {
+                const target = document.getElementById(`wizard-${key}`) || (key === "time" ? document.getElementById("wizard-date") : null)
+                target?.focus()
+              }} />}
+              {errorMessage && <FormAlert tone="error">{errorMessage}</FormAlert>}
+            </div>
+          )}
+          <div className={`flex-wrap items-center gap-2.5 ${countScreen ? "mt-4 flex" : "mt-6 hidden lg:flex"}`}>
             {showBack && <button type="button" onClick={back} disabled={sending}
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[#b6bbc3] px-4 font-semibold">
               <ArrowLeft aria-hidden="true" size={16} /> Back
@@ -513,10 +518,11 @@ export default function BookingWizard({ preview = true }) {
             </button>
           </div>
         </form>
-        <aside className="lg:sticky lg:top-6"><SetupSummary draft={draft} estimate={estimate} /></aside>
+        {!countScreen && <aside className="lg:sticky lg:top-6"><SetupSummary draft={draft} estimate={estimate} /></aside>}
       </div>
+      {countScreen && <div className="mt-2">{alternativeBooking}</div>}
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#d9dde3] bg-white px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-3px_18px_rgba(0,0,0,.06)] lg:hidden">
+      {!countScreen && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#d9dde3] bg-white px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-3px_18px_rgba(0,0,0,.06)] lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0 text-sm font-semibold text-body">
             Starting at <strong aria-live="polite" className="text-brand-dark">{estimate.amount ? `$${estimate.amount}+` : "To confirm"}</strong>
@@ -535,7 +541,7 @@ export default function BookingWizard({ preview = true }) {
             {submitLabel} {!sending && <ArrowRight aria-hidden="true" size={15} />}
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
