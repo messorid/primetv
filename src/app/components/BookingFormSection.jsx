@@ -702,7 +702,7 @@ export default function BookingFormSection() {
                         })()}
 
                         <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm font-semibold leading-relaxed text-amber-950">
-                          {BF_PROMO_TERMS_LINE} The sizes shown are the maximum for each TV. For other walls, a fireplace or bigger TVs, use Standard.
+                          {BLACK_FRIDAY_ON ? BF_PROMO_TERMS_LINE : "Two-TV packages are for drywall installations away from fireplaces."} The sizes shown are the maximum for each TV. For other walls, a fireplace or bigger TVs, use Standard.
                         </p>
 
                         {!selectedPromo && (

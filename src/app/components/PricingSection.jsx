@@ -4,7 +4,7 @@
 import Link from "next/link"
 import PriceDisclaimer from "./PriceDisclaimer"
 import { Section, SectionHeader, ButtonLink, Check } from "./ui/Section"
-import { BLACK_FRIDAY_ON, BF_PROMOS, BF_PROMO_TERMS_LINE, BF_CODE_LINE, bfBookHref } from "../lib/blackFriday"
+import { BLACK_FRIDAY_ON, BF_PROMOS, BF_CODE_LINE, bfBookHref } from "../lib/blackFriday"
 
 
 const BASE = [
@@ -108,7 +108,7 @@ export default function PricingSection() {
           </p>
         ) : (
         <div className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">
-          <h3 className="text-lg font-extrabold text-ink">Current promotions</h3>
+          <h3 className="text-lg font-extrabold text-ink">Two-TV packages</h3>
           <ul className="mt-4 space-y-3">
             {PROMOS.map(p => (
               <li key={p.title} className="flex items-center justify-between gap-4 rounded-2xl bg-red-50 px-4 py-3">
@@ -123,9 +123,8 @@ export default function PricingSection() {
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-sm text-body">{BF_PROMO_TERMS_LINE}</p>
           <Link href={bfBookHref(PROMOS[0].id)} className="mt-4 inline-flex min-h-[44px] items-center text-base font-bold text-brand-dark underline decoration-2 underline-offset-4 hover:text-ink">
-            Book a promo
+            Book a two-TV package
           </Link>
         </div>
         )}

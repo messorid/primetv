@@ -20,7 +20,7 @@
 // No imports, so the browser, the server and the tests can all use it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const BLACK_FRIDAY_ON = true
+export const BLACK_FRIDAY_ON = false
 
 export const BF_DISCOUNT_PCT = 10
 export const BF_COUPON_CODE = "BLACKFRIDAY10"

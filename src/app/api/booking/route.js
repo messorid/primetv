@@ -14,16 +14,15 @@ import { runAfterResponse } from "../../lib/afterResponse.js"
 import { ensureSmsTables, recordConsent } from "../../lib/sms.js"
 import { toE164 } from "../../lib/smsRules.js"
 import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
-import { isBfCode } from "../../lib/blackFriday.js"
+import { BLACK_FRIDAY_ON, isBfCode } from "../../lib/blackFriday.js"
 import { teamToNotify } from "../../lib/staff.js"
 import { cleanBookingCampaign } from "../../lib/bookingCampaign.js"
 
 export async function POST(request) {
   try {
     const body = await request.json()
-    // BLACKFRIDAY10 only counts when the customer typed it, and never on a
-    // Black Friday Promo (the form refuses it too). Nothing is added for them.
-    if (isBfCode(body.couponCode) && body.bookingMode === "promo") {
+    // An already-open booking form can still submit a code after the sale ends.
+    if (isBfCode(body.couponCode) && (!BLACK_FRIDAY_ON || body.bookingMode === "promo")) {
       body.couponCode = ""
       body.appliedCouponLabel = ""
     }

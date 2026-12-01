@@ -5,12 +5,12 @@ import { BF_PROMOS, bfPromoById, BF_COUPON_CODE, BF_CODE_LINE, isBfCode } from "
 import { PROMO_PRICES } from "./clientEmail.js"
 import { validateCoupon } from "./coupons.js"
 
-test("BLACKFRIDAY10 is a code the customer types, never applied on its own", () => {
+test("the expired Black Friday coupon is rejected while the regular coupon is active", () => {
   assert.equal(isBfCode(" blackfriday10 "), true)
   assert.equal(isBfCode(""), false)
   assert.equal(isBfCode("PRIMETV5"), false)
-  const c = validateCoupon("blackfriday10")
-  assert.ok(c && c.notWithPromo && !c.hideCodeFromClient)
+  assert.equal(validateCoupon(BF_COUPON_CODE), null)
+  assert.ok(validateCoupon("PRIMETV5"))
   assert.equal(BF_CODE_LINE, "10% off with code BLACKFRIDAY10")
   const src = fs.readFileSync(new URL("../api/booking/route.js", import.meta.url), "utf8")
   assert.ok(!/body\.couponCode\s*=\s*BF_COUPON_CODE/.test(src), "the booking route must not add the code itself")
@@ -26,5 +26,4 @@ test("every promo has its price in the emails, its artwork on disk and a booking
     assert.match(p.short, /max/)
   }
   assert.equal(bfPromoById("nope"), null)
-  assert.ok(validateCoupon(BF_COUPON_CODE))
 })

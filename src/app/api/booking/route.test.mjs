@@ -124,6 +124,22 @@ test("happy path -> saved and both emails sent", async () => {
   assert.ok(!sent.some(s => /⚠️/.test(s.subject)), "no alert emails on the happy path")
 })
 
+test("a booking from an already-open form ignores the expired Black Friday coupon", async () => {
+  sent.length = 0; inserts = 0; failInsert = false
+  const res = await POST(new Request("https://x/api/booking", {
+    method: "POST",
+    body: JSON.stringify({
+      ...payload("good@example.com"),
+      couponCode: "blackfriday10",
+      appliedCouponLabel: "Black Friday — 10% off your service",
+    }),
+  }))
+
+  assert.equal((await res.json()).saved, true)
+  assert.equal(sent.length, 2)
+  for (const message of sent) assert.doesNotMatch(message.html, /black friday|blackfriday10/i)
+})
+
 test("database down -> alert email fires, still no 500", async () => {
   sent.length = 0; inserts = 0; failInsert = true
   const res = await call("good@example.com")

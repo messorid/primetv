@@ -24,7 +24,9 @@ export const metadata = {
   alternates: { canonical: URL },
   openGraph: {
     title: TITLE, description: DESCRIPTION, url: URL, siteName: "PrimeTvNashville", locale: "en_US", type: "website",
-    images: [{ url: `https://www.primetvnashville.com${BF_PROMOS[0].image}`, width: 1254, height: 1254, alt: BF_PROMOS[0].alt }],
+    images: BLACK_FRIDAY_ON
+      ? [{ url: `https://www.primetvnashville.com${BF_PROMOS[0].image}`, width: 1254, height: 1254, alt: BF_PROMOS[0].alt }]
+      : [{ url: "https://www.primetvnashville.com/opengraph-image", width: 1200, height: 630, alt: "Professional TV mounting in Nashville" }],
   },
   robots: { index: true, follow: true },
 }
