@@ -7,6 +7,10 @@ const sizes = [
   ["large", "56–70″", 70], ["oversize", "71″ and up", 71],
   ["unsure", "Not sure", 0],
 ]
+export const WIZARD_MODELS = [
+  { value: "standard", label: "Standard TV" },
+  { value: "frame", label: "Frame TV", desc: "Samsung The Frame or a similar picture-frame TV" },
+]
 export const WIZARD_SIZES = sizes.map(([value, label, priceSize]) => {
   const hint = priceHintForSize(priceSize)
   return { value, label, amount: Number(hint.match(/\$(\d+)/)?.[1]) || null }
@@ -14,6 +18,8 @@ export const WIZARD_SIZES = sizes.map(([value, label, priceSize]) => {
 export const WIZARD_MOUNTS = [
   "I have a mount", "Fixed mount", "Tilting mount", "Full-motion mount", "Not sure",
 ]
+const FRAME_MOUNTS = ["I have a mount", "I need a Frame TV mount", "Not sure"]
+export const wizardMounts = model => model === "frame" ? FRAME_MOUNTS : WIZARD_MOUNTS
 export const WIZARD_WALLS = ["Drywall", "Brick / Stone", "Concrete", "Tile", "Metal / Steel", "Not sure"]
 export const WIZARD_CABLES = ["Keep wires visible", "External wire cover", "Hide wires in the wall", "Not sure"]
 export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
@@ -39,10 +45,15 @@ export function validateWizardStep(step, draft) {
   const items = Array.isArray(draft.tvs) ? draft.tvs : []
   if (step === 0) {
     if (!items.length || items.length > WIZARD_MAX_TVS) return { tvs: "Choose between one and five TVs." }
-    return validate(items.map((tv, index) => [`size-${index}`, WIZARD_SIZES.some(item => item.value === tv?.size), `Choose a size for TV ${index + 1}.`]))
+    return validate(items.map((tv, index) => {
+      if (!WIZARD_MODELS.some(model => model.value === tv?.model)) {
+        return [`model-${index}`, false, `Choose the type of TV ${index + 1}.`]
+      }
+      return [`size-${index}`, WIZARD_SIZES.some(item => item.value === tv.size), `Choose a size for TV ${index + 1}.`]
+    }))
   }
   if (step === 1) return validate(items.flatMap((tv, index) => [
-    [`mount-${index}`, WIZARD_MOUNTS.includes(tv?.mount), `Choose a mount option for TV ${index + 1}.`],
+    [`mount-${index}`, wizardMounts(tv?.model).includes(tv?.mount), `Choose a mount option for TV ${index + 1}.`],
     [`wall-${index}`, WIZARD_WALLS.includes(tv?.wall), `Choose a wall type for TV ${index + 1}.`],
   ]))
   if (step === 2) return validate([
@@ -67,10 +78,10 @@ export function validateWizardStep(step, draft) {
 }
 
 export function estimateBooking(draft) {
-  const quoted = draft.tvs.map(tv => WIZARD_SIZES.find(size => size.value === tv.size))
+  const quoted = draft.tvs.map(tv => tv.model === "frame" ? null : WIZARD_SIZES.find(size => size.value === tv.size))
   const cable = draft.cables === WIZARD_CABLES[2] ? BOOKING_CABLE_PRICE * draft.runs : 0
   const confirm = draft.tvs.some((tv, index) =>
-    (tv.size && quoted[index]?.amount == null) || (tv.mount && tv.mount !== WIZARD_MOUNTS[0]) ||
+    tv.model === "frame" || (tv.size && quoted[index]?.amount == null) || (tv.mount && tv.mount !== WIZARD_MOUNTS[0]) ||
     (tv.wall && tv.wall !== WIZARD_WALLS[0]),
   ) || (draft.cables && draft.cables !== WIZARD_CABLES[0]) || draft.extras.length > 0
   return { amount: quoted.reduce((total, item) => total + (item?.amount ?? 0), cable), cable, confirm }
@@ -88,8 +99,9 @@ export function prepareWizardBooking(draft) {
   return { booking: {
     bookingMode: "standard",
     tvs: draft.tvs.map((tv, index) => ({
-      model: "standard",
+      model: tv.model,
       size: WIZARD_SIZES.find(size => size.value === tv.size).label,
+      measurements: tv.model === "frame" ? text(tv.measurements) : "",
       wallType: tv.wall,
       comments: [`Mount: ${tv.mount}`, ...(index === 0 ? notes : [])].join(" · "),
     })),

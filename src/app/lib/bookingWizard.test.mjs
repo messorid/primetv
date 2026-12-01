@@ -3,7 +3,7 @@ import test from "node:test"
 import { estimateBooking, prepareWizardBooking, validateWizardStep } from "./bookingWizard.js"
 
 const draft = {
-  tvs: [{ size: "medium", mount: "I have a mount", wall: "Drywall" }, { size: "unsure", mount: "Not sure", wall: "Not sure" }],
+  tvs: [{ model: "standard", size: "medium", mount: "I have a mount", wall: "Drywall" }, { model: "standard", size: "unsure", mount: "Not sure", wall: "Not sure" }],
   cables: "Hide wires in the wall",
   runs: 2,
   extras: ["Soundbar mounting"],
@@ -17,6 +17,18 @@ const draft = {
 test("the estimate handles two runs and leaves the unknown TV for a quote", () => {
   assert.deepEqual(estimateBooking(draft), { amount: 250, cable: 140, confirm: true })
   assert.ok(validateWizardStep(2, { ...draft, runs: 3 }).runs)
+})
+
+test("a Frame TV keeps its model and measurements with no standard TV price", () => {
+  const frame = { ...draft.tvs[1], model: "frame", size: "large", measurements: "57 in wide × 33 in high" }
+  const mixed = { ...draft, tvs: [draft.tvs[0], frame] }
+  assert.equal(estimateBooking(mixed).amount, 250)
+  assert.equal(estimateBooking(mixed).confirm, true)
+  const { booking } = prepareWizardBooking(mixed)
+  assert.equal(booking.tvs[0].model, "standard")
+  assert.equal(booking.tvs[1].model, "frame")
+  assert.equal(booking.tvs[1].measurements, frame.measurements)
+  assert.ok(validateWizardStep(0, { ...draft, tvs: [{ ...frame, model: "" }] })["model-0"])
 })
 
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {

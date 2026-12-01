@@ -9,13 +9,13 @@ import {
 } from "@/app/components/forms/FormKit"
 import { readBookingCampaign } from "@/app/lib/bookingCampaign"
 import {
-  BOOKING_CABLE_PRICE, WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MOUNTS, WIZARD_SIZES, WIZARD_WALLS,
-  estimateBooking, nashvilleToday, validateWizardStep,
+  BOOKING_CABLE_PRICE, WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES, WIZARD_WALLS,
+  estimateBooking, nashvilleToday, validateWizardStep, wizardMounts,
 } from "@/app/lib/bookingWizard"
 import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
 
 const STEPS = [
-  { label: "TVs", title: "Which TVs are we mounting?", description: "Choose a size for each TV. You can add up to five." },
+  { label: "TVs", title: "Which TVs are we mounting?", description: "Choose the type and size of each TV. You can add up to five." },
   { label: "Mount & wall", title: "How will we mount them?", description: "Tell us about the bracket and the surface for each TV." },
   { label: "Extras", title: "Want to add anything?", description: "Choose what to do with the wires and add any other services you need." },
   { label: "Schedule", title: "Where and when?", description: "Enter the service address and pick your preferred appointment." },
@@ -24,7 +24,7 @@ const STEPS = [
 const SIZE_OPTIONS = WIZARD_SIZES.map(size => ({ ...size, desc: size.amount ? `From $${size.amount}` : "Price to confirm" }))
 const CHANNELS = ["Google", "Facebook", "Instagram", "TikTok", "YouTube", { value: "Friend", label: "Friend or referral" }, "Other"]
 const DISPLAY_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
-const emptyTv = id => ({ id, size: "", mount: "", wall: "" })
+const emptyTv = id => ({ id, model: "", size: "", measurements: "", mount: "", wall: "" })
 const blankDraft = () => ({
   tvs: [emptyTv(1)], cables: WIZARD_CABLES[0], runs: 1, extras: [],
   address: { zip: "", street: "", apt: "", city: "", state: "TN" },
@@ -33,7 +33,7 @@ const blankDraft = () => ({
 })
 
 function SetupSummary({ draft, estimate }) {
-  const ready = draft.tvs.some(tv => tv.size)
+  const ready = draft.tvs.some(tv => tv.model === "frame" || tv.size)
   const scheduled = draft.date && draft.time
   return (
     <section id="booking-estimate" tabIndex={-1} aria-labelledby="booking-estimate-title" className="scroll-mt-4 rounded-2xl border border-[#d9dde3] bg-white p-5 sm:p-6">
@@ -43,14 +43,15 @@ function SetupSummary({ draft, estimate }) {
       </div>
       {!ready && <p className="py-4 text-sm text-muted">Select a TV size to see pricing.</p>}
       <ul className="divide-y divide-[#e4e7ea]">
-        {draft.tvs.filter(tv => tv.size).map(tv => {
+        {draft.tvs.filter(tv => tv.model === "frame" || tv.size).map(tv => {
           const option = WIZARD_SIZES.find(size => size.value === tv.size)
+          const frame = tv.model === "frame"
           const details = [tv.mount, tv.wall].filter(Boolean).join(" · ")
           return (
             <li key={tv.id} className="py-3">
               <div className="flex justify-between gap-3 text-sm font-semibold">
-                <span>{option.label}</span>
-                <span className="shrink-0">{option.amount ? `$${option.amount}+` : "To confirm"}</span>
+                <span>{frame ? ["Frame TV", option?.label].filter(Boolean).join(" · ") : option.label}</span>
+                <span className="shrink-0">{!frame && option?.amount ? `$${option.amount}+` : "To confirm"}</span>
               </div>
               {details && <p className="mt-0.5 text-sm text-muted">{details}</p>}
             </li>
@@ -114,7 +115,13 @@ export default function BookingWizard() {
       return next
     })
     setDraft(current => ({
-      ...current, tvs: current.tvs.map((tv, i) => i === index ? { ...tv, [field]: value } : tv),
+      ...current,
+      tvs: current.tvs.map((tv, i) => {
+        if (i !== index) return tv
+        const next = { ...tv, [field]: value }
+        if (field === "model" && !wizardMounts(value).includes(tv.mount)) next.mount = ""
+        return next
+      }),
     }))
   }
 
@@ -221,11 +228,18 @@ export default function BookingWizard() {
             {step === 0 && (
               <>
                 {draft.tvs.map((tv, index) => (
-                  <div key={tv.id} className="rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-3 sm:p-4">
+                  <div key={tv.id} className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-3 sm:p-4">
                     {draft.tvs.length > 1 && <button type="button" onClick={() => removeTv(index)}
                       className="mb-1 min-h-9 text-sm font-semibold text-brand-dark underline underline-offset-2">Remove TV {index + 1}</button>}
-                    <ChoiceGroup id={`wizard-size-${index}`} legend={`TV ${index + 1} size`} options={SIZE_OPTIONS}
-                      columns={2} value={tv.size} onChange={v => updateTv(index, "size", v)} error={errors[`size-${index}`]} />
+                    <ChoiceGroup id={`wizard-model-${index}`} legend={`TV ${index + 1} type`} options={WIZARD_MODELS}
+                      columns={2} value={tv.model} onChange={v => updateTv(index, "model", v)} error={errors[`model-${index}`]} />
+                    {tv.model && <ChoiceGroup id={`wizard-size-${index}`} legend={`TV ${index + 1} size`}
+                      options={tv.model === "frame" ? WIZARD_SIZES : SIZE_OPTIONS}
+                      columns={2} value={tv.size} onChange={v => updateTv(index, "size", v)} error={errors[`size-${index}`]} />}
+                    {tv.model === "frame" && <TextField id={`wizard-measurements-${index}`} label="Frame TV measurements" optional
+                      value={tv.measurements} maxLength={120} placeholder="e.g. 57 in wide × 33 in high"
+                      hint="We’ll confirm the price for your Frame TV before the visit."
+                      onChange={v => updateTv(index, "measurements", v)} />}
                   </div>
                 ))}
                 {draft.tvs.length < WIZARD_MAX_TVS && (
@@ -240,8 +254,8 @@ export default function BookingWizard() {
             )}
             {step === 1 && draft.tvs.map((tv, index) => (
               <section key={tv.id} className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-4">
-                <h2 className="font-bold">TV {index + 1} · {WIZARD_SIZES.find(s => s.value === tv.size)?.label}</h2>
-                <ChoiceGroup id={`wizard-mount-${index}`} legend="What mount will we use?" options={WIZARD_MOUNTS.map((value, i) => ({ value, label: value, desc: i === 0 ? "You provide it" : "Price to confirm" }))}
+                <h2 className="font-bold">TV {index + 1} · {tv.model === "frame" && "Frame TV · "}{WIZARD_SIZES.find(s => s.value === tv.size)?.label}</h2>
+                <ChoiceGroup id={`wizard-mount-${index}`} legend="What mount will we use?" options={wizardMounts(tv.model).map((value, i) => ({ value, label: value, desc: i === 0 ? "You provide it" : "Price to confirm" }))}
                   columns={2} value={tv.mount} onChange={v => updateTv(index, "mount", v)} error={errors[`mount-${index}`]} />
                 <ChoiceGroup id={`wizard-wall-${index}`} legend="What kind of wall?" options={WIZARD_WALLS.map((value, i) => ({ value, label: value, desc: i === 0 ? "Standard installation" : "Price to confirm" }))}
                   columns={2} value={tv.wall} onChange={v => updateTv(index, "wall", v)} error={errors[`wall-${index}`]} />
