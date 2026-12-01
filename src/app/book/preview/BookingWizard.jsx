@@ -10,7 +10,7 @@ import {
 import { readBookingCampaign } from "@/app/lib/bookingCampaign"
 import {
   WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES, WIZARD_WALLS,
-  estimateBooking, nashvilleToday, validateWizardStep, wizardCableOption, wizardMounts,
+  estimateBooking, nashvilleToday, validateWizardStep, wizardCableOption, wizardCableRunLimit, wizardMounts,
 } from "@/app/lib/bookingWizard"
 import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
 import { PHONE_HREF } from "@/app/lib/tvModels"
@@ -123,6 +123,8 @@ export default function BookingWizard() {
   const reviewing = step === STEPS.length - 1
   const estimate = estimateBooking(draft)
   const wireOption = wizardCableOption(draft.cables)
+  const maxRuns = wizardCableRunLimit(wireOption, draft.tvs)
+  const drywallAvailable = draft.tvs.some(tv => tv.wall === "Drywall")
 
   useEffect(() => {
     if (shouldFocus.current) {
@@ -155,6 +157,15 @@ export default function BookingWizard() {
         if (field === "model" && !wizardMounts(value).includes(tv.mount)) next.mount = ""
         return next
       }),
+    }))
+  }
+
+  function selectWireOption(value) {
+    setErrors({})
+    setDraft(current => ({
+      ...current,
+      cables: value,
+      runs: Math.max(1, Math.min(current.runs, wizardCableRunLimit(wizardCableOption(value), current.tvs))),
     }))
   }
 
@@ -393,12 +404,16 @@ export default function BookingWizard() {
             )}
             {step === 2 && (
               <>
-                <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?" options={WIZARD_CABLES}
-                  columns={2} value={draft.cables} onChange={v => updateField("cables", v)} error={errors.cables} />
-                {wireOption?.quantityLabel && draft.tvs.length > 1 && (
-                  <SelectField id="wizard-runs" label={wireOption.quantityLabel} value={String(draft.runs)} placeholder={null}
+                <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?"
+                  options={WIZARD_CABLES.filter(option => !option.drywallOnly || drywallAvailable || option.value === draft.cables)}
+                  hint={drywallAvailable ? undefined : "In-wall cable routing is available for drywall only."}
+                  columns={2} value={draft.cables} onChange={selectWireOption} error={errors.cables} />
+                {wireOption?.quantityLabel && maxRuns > 0 && (maxRuns > 1 || draft.runs !== 1) && (
+                  <SelectField id="wizard-runs" label={wireOption.quantityLabel}
+                    value={draft.runs >= 1 && draft.runs <= maxRuns ? String(draft.runs) : ""}
+                    placeholder={draft.runs >= 1 && draft.runs <= maxRuns ? null : "Select a quantity"}
                     onChange={value => updateField("runs", Number(value))}
-                    options={draft.tvs.map((_, i) => String(i + 1))} error={errors.runs} />
+                    options={Array.from({ length: maxRuns }, (_, i) => String(i + 1))} error={errors.runs} />
                 )}
                 <div className="space-y-2.5">
                   <h2 className="text-sm font-semibold">Optional extras</h2>

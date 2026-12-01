@@ -69,6 +69,18 @@ test("surface raceways add $40 per run and record the chosen wire service", () =
   assert.ok(validateWizardStep(2, { ...bookingDraft, runs: 0 }).runs)
 })
 
+test("the $70 in-wall option charges only for runs behind drywall", () => {
+  const drywall = draft.tvs[0]
+  const brick = { ...drywall, wall: "Brick / Stone" }
+  const routing = { ...draft, cables: "drywall-routing", runs: 2, extras: [], tvs: [drywall, brick, drywall] }
+  assert.deepEqual(estimateBooking(routing), { amount: 470, cable: 140, confirm: true })
+  const { booking } = prepareWizardBooking(routing)
+  assert.equal(booking.cableConcealment, 2)
+  assert.match(booking.tvs[0].comments, /In-wall cable routing × 2/)
+  assert.ok(prepareWizardBooking({ ...routing, runs: 3 }).errors.runs)
+  assert.match(prepareWizardBooking({ ...routing, tvs: [brick] }).errors.cables, /drywall/)
+})
+
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {
   const { booking } = prepareWizardBooking(draft)
   assert.equal(booking.cableConcealment, 2)

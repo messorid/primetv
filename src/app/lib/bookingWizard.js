@@ -1,6 +1,6 @@
 import { cleanBookingCampaign } from "./bookingCampaign.js"
 import { isValidEmail, isValidName, isValidUSPhone, isValidZip, MESSAGES, validate } from "./formValidation.js"
-import { priceHintForSize } from "./tvSizes.js"
+import { CABLE_RUN_PRICE, priceHintForSize } from "./tvSizes.js"
 
 const sizes = [
   ["small", "42″ and under", 42],
@@ -25,14 +25,19 @@ export const WIZARD_MOUNTS = [
 ]
 const FRAME_MOUNTS = ["I have a mount", "I need a Frame TV mount", "Not sure"]
 export const wizardMounts = model => model === "frame" ? FRAME_MOUNTS : WIZARD_MOUNTS
-export const WIZARD_WALLS = ["Drywall", "Brick / Stone", "Concrete", "Tile", "Metal / Steel", "Not sure"]
+const DRYWALL = "Drywall"
+export const WIZARD_WALLS = [DRYWALL, "Brick / Stone", "Concrete", "Tile", "Metal / Steel", "Not sure"]
 export const WIZARD_CABLES = [
   { value: "visible", label: "Keep wires visible", desc: "Included", amount: 0 },
   { value: "raceway", label: "Hide wires with a surface raceway", desc: "+$40 per cable run", amount: 40, quantityLabel: "Number of cable runs" },
+  { value: "drywall-routing", label: "In-wall cable routing", desc: `+$${CABLE_RUN_PRICE} per run. Two openings to pass cables behind the wall. Drywall only.`, amount: CABLE_RUN_PRICE, quantityLabel: "Number of cable runs", drywallOnly: true },
   { value: "in-wall-kit", label: "In-wall cable concealment kit", desc: "+$250 per kit, installation included. Available for Frame TVs.", amount: 250, quantityLabel: "Number of kits" },
   { value: "unsure", label: "Not sure", desc: "Price to confirm", amount: null },
 ]
 export const wizardCableOption = value => WIZARD_CABLES.find(option => option.value === value)
+export const wizardCableRunLimit = (option, tvs) => option?.drywallOnly
+  ? tvs.filter(tv => tv?.wall === DRYWALL).length
+  : tvs.length
 export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
 export const WIZARD_MAX_TVS = 100
 
@@ -74,9 +79,11 @@ export function validateWizardStep(step, draft, tvIndex) {
   }
   if (step === 2) {
     const option = wizardCableOption(draft.cables)
+    const maxRuns = wizardCableRunLimit(option, items)
+    const available = !option?.drywallOnly || maxRuns > 0
     return validate([
-      ["cables", Boolean(option), "Choose a wire option."],
-      ["runs", !option?.quantityLabel || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= items.length), `Choose the ${option?.quantityLabel?.toLowerCase()}.`],
+      ["cables", Boolean(option) && available, available ? "Choose a wire option." : "In-wall cable routing requires a TV on drywall. Choose another wire option or edit your wall type."],
+      ["runs", !available || !option?.quantityLabel || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= maxRuns), `Choose the ${option?.quantityLabel?.toLowerCase()}.`],
     ])
   }
   if (step === 3) return validate([
@@ -99,11 +106,12 @@ export function validateWizardStep(step, draft, tvIndex) {
 export function estimateBooking(draft) {
   const quoted = draft.tvs.map(tv => tv.model === "frame" ? null : WIZARD_SIZES.find(size => size.value === tv.size))
   const option = wizardCableOption(draft.cables)
-  const cable = option?.amount ? option.amount * draft.runs : 0
+  const validRuns = Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= wizardCableRunLimit(option, draft.tvs)
+  const cable = option?.amount && validRuns ? option.amount * draft.runs : 0
   const confirm = draft.tvs.some((tv, index) =>
     tv.model === "frame" || (tv.size && quoted[index]?.amount == null) || (tv.mount && tv.mount !== WIZARD_MOUNTS[0]) ||
     (tv.wall && tv.wall !== WIZARD_WALLS[0]),
-  ) || option?.amount === null || draft.extras.length > 0
+  ) || (option?.amount === null || (Boolean(option?.quantityLabel) && !validRuns)) || draft.extras.length > 0
   return { amount: quoted.reduce((total, item) => total + (item?.amount ?? 0), cable), cable, confirm }
 }
 
