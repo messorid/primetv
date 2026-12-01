@@ -80,10 +80,10 @@ export function validateWizardStep(step, draft, tvIndex) {
     ])
   }
   if (step === 3) return validate([
-    ["zip", isValidZip(draft.address?.zip), MESSAGES.zip],
     ["street", text(draft.address?.street).length >= 3, "Enter the street address."],
     ["city", text(draft.address?.city).length >= 2, "Enter the city."],
     ["state", /^[A-Z]{2}$/.test(draft.address?.state || ""), "Enter the two-letter state."],
+    ["zip", isValidZip(draft.address?.zip), MESSAGES.zip],
     ["date", isDate(draft.date), "Choose an upcoming installation date."],
     ["time", isSlot(draft.time), "Choose a time."],
   ])

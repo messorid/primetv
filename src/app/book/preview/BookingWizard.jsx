@@ -415,8 +415,6 @@ export default function BookingWizard() {
             )}
             {step === 3 && (
               <>
-                <div className="max-w-48"><ZipField id="wizard-zip" label="ZIP code" required value={draft.address.zip}
-                  onChange={v => updateField("zip", v, "address")} error={errors.zip} /></div>
                 {textInput("address", "street", "Street address", { required: true, autoComplete: "address-line1" })}
                 {textInput("address", "apt", "Apt or unit", { optional: true, autoComplete: "address-line2" })}
                 <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
@@ -424,6 +422,8 @@ export default function BookingWizard() {
                   <TextField id="wizard-state" label="State" required value={draft.address.state} maxLength={2} autoComplete="address-level1"
                     onChange={v => updateField("state", v.toUpperCase(), "address")} error={errors.state} />
                 </div>
+                <div className="max-w-48"><ZipField id="wizard-zip" label="ZIP code" required value={draft.address.zip}
+                  onChange={v => updateField("zip", v, "address")} error={errors.zip} /></div>
                 <div id="wizard-date" tabIndex={-1} className="max-w-md">
                   <h2 className="mb-2 text-sm font-semibold">Preferred date</h2>
                   <MiniCalendar selectedDate={draft.date} minDate={nashvilleToday()} onChange={v => {
