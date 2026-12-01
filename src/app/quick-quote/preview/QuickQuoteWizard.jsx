@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, Check } from "lucide-react"
 import { ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextAreaField, TextField } from "@/app/components/forms/FormKit"
-import { QUOTE_SERVICES, QUOTE_TV_SIZES, QUOTE_TV_TYPES, validateQuoteStep } from "@/app/lib/quickQuoteWizard"
+import { QUOTE_SERVICES, QUOTE_TV_QUANTITIES, QUOTE_TV_SIZES, QUOTE_TV_TYPES, validateQuoteStep } from "@/app/lib/quickQuoteWizard"
 
 const STEPS = ["Your project", "Your contact"]
 const EMPTY_QUOTE = {
@@ -130,8 +130,8 @@ export default function QuickQuoteWizard() {
                 onChange={value => { update("service", value); setErrors({}) }} />
               {isTv && (
                 <>
-                  <TextField {...field("quantity")} label="Number of TVs" inputMode="numeric" maxLength={6} required
-                    className="max-w-40" onChange={updateQuantity} />
+                  <SelectField {...field("quantity")} label="Number of TVs" options={QUOTE_TV_QUANTITIES} placeholder={null}
+                    className="max-w-40" required onChange={updateQuantity} />
                   <ChoiceGroup {...field("type")} legend="TV type" required columns={2} size="sm"
                     options={QUOTE_TV_TYPES.filter(option => multipleTvs || option.value !== "mixed")} />
                   <SelectField {...field("size")} label="TV size" required

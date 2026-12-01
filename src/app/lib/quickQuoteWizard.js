@@ -1,4 +1,4 @@
-import { WIZARD_MODELS, WIZARD_SIZES } from "./bookingWizard.js"
+import { WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES } from "./bookingWizard.js"
 import { isValidEmail, isValidName, isValidUSPhone, isValidZip, MESSAGES, validate } from "./formValidation.js"
 import { INSTALLATION_SERVICE_LABELS } from "./quoteServices.js"
 
@@ -15,6 +15,7 @@ export const QUOTE_TV_SIZES = [
   ...WIZARD_SIZES,
   { value: "mixed", label: "Different sizes" },
 ]
+export const QUOTE_TV_QUANTITIES = Array.from({ length: WIZARD_MAX_TVS }, (_, index) => String(index + 1))
 
 const clean = (value, limit) => typeof value === "string" ? value.trim().slice(0, limit) : ""
 
@@ -27,7 +28,7 @@ export function validateQuoteStep(step, draft) {
     ])
     const quantity = Number(draft.quantity)
     return validate([
-      ["quantity", typeof draft.quantity === "string" && /^\d+$/.test(draft.quantity) && Number.isSafeInteger(quantity) && quantity > 0, "Enter the number of TVs, like 1 or 5."],
+      ["quantity", QUOTE_TV_QUANTITIES.includes(draft.quantity), "Select the number of TVs."],
       ["type", QUOTE_TV_TYPES.some(option => option.value === draft.type) && (quantity !== 1 || draft.type !== "mixed"), MESSAGES.choose("a TV type")],
       ["size", QUOTE_TV_SIZES.some(option => option.value === draft.size) && (quantity !== 1 || draft.size !== "mixed"), MESSAGES.choose("a TV size")],
     ])
