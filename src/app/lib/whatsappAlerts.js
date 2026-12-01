@@ -13,6 +13,7 @@
 
 import { PROMO_PRICES, HOME_INSTALL_LABELS } from "./clientEmail.js"
 import { fullAddressOf, money } from "./installerEmails.js"
+import { bookingWireSummary } from "./bookingWizard.js"
 
 const line = (parts, sep = " · ") =>
   parts.filter(Boolean).map(p => String(p).trim()).filter(Boolean).join(sep)
@@ -50,7 +51,7 @@ function jobSummary(j) {
   return line([
     main,
     j.customTvSize && `Trabajo especial ${inches(j.customTvSize)}${j.customTvQty ? ` × ${j.customTvQty}` : ""}`,
-    cableQty > 0 && `Ocultar cables ×${cableQty}`,
+    bookingWireSummary(tvs) || (cableQty > 0 && `Ocultar cables ×${cableQty}`),
     j.moreTvs && "3+ TVs (cotizar)",
     Number.isFinite(price) && `Precio especial $${price.toFixed(2)}`,
     j.couponCode && `Cupón ${j.couponCode}`,
@@ -126,7 +127,7 @@ export function installerJobAlert(b = {}, crewmates = []) {
     tvs.length > 0 && `${tvs.length} TV${tvs.length > 1 ? "s" : ""}: ${tvs.map(tv =>
       `${inches(tv?.size) || "?"}${tv?.model === "frame" ? " Frame" : ""}`).join(", ")}`,
     b.more_tvs && "3+ TVs",
-    cableQty > 0 && `Cable concealment ×${cableQty}`,
+    bookingWireSummary(tvs) || (cableQty > 0 && `Cable concealment ×${cableQty}`),
   ], " + ")
 
   // The details the work order email has, after the summary so that if Meta's

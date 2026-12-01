@@ -11,6 +11,7 @@ process.env.DATABASE_URL = "postgres://fake"
 
 const sent = []
 let inserts = 0
+let lastInsertValues
 let failClientEmail = true
 let failInsert = false
 
@@ -56,6 +57,7 @@ mock.module("@neondatabase/serverless", {
           }
         }
         inserts++
+        lastInsertValues = values
       }
       return []
     },
@@ -122,6 +124,32 @@ test("happy path -> saved and both emails sent", async () => {
   assert.equal(json.clientNotified, true)
   assert.equal(json.businessNotified, true)
   assert.ok(!sent.some(s => /⚠️/.test(s.subject)), "no alert emails on the happy path")
+})
+
+test("the live wizard validates the draft before saving and sends the actual kit price", async () => {
+  sent.length = 0; inserts = 0; failInsert = false; cableIsBoolean = false
+  const post = wizardDraft => POST(new Request("https://x/api/booking", {
+    method: "POST",
+    body: JSON.stringify({ wizardDraft }),
+  }))
+  const draft = {
+    ...payload("good@example.com"), date: "2099-06-20", time: "9:00 AM",
+    tvs: [{ model: "frame", size: "70-to-75", wall: "Drywall", mount: "I have a mount" }],
+    cables: "in-wall-kit", runs: 1, extras: [],
+  }
+  assert.equal((await post({ ...draft, runs: 2 })).status, 400)
+  assert.equal(inserts, 0)
+  assert.equal(sent.length, 0)
+
+  const result = await (await post(draft)).json()
+  assert.equal(result.saved, true)
+  assert.equal(result.clientNotified, true)
+  assert.equal(inserts, 1)
+  const tvs = JSON.parse(lastInsertValues[13])
+  assert.deepEqual(tvs[0].wireService, { option: "in-wall-kit", quantity: 1 })
+  assert.equal(lastInsertValues[17], 0)
+  assert.equal(sent.length, 2)
+  for (const mail of sent) assert.match(mail.html, /In-wall cable concealment kit.*\$250/)
 })
 
 test("a booking from an already-open form ignores the expired Black Friday coupon", async () => {

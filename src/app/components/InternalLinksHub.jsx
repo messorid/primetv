@@ -22,7 +22,7 @@ const SERVICES = [
   {
     href: "/cable-concealment-nashville",
     title: "Cable Concealment",
-    desc: "In-wall routing or surface raceway. Add-on from $70 per TV.",
+    desc: "Surface raceway, drywall routing or an installed in-wall kit. From $40 per run.",
     icon: "🔌",
   },
   {

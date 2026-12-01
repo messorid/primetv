@@ -21,8 +21,8 @@ const FAQS = [
     q: "Can you hide the cables?",
     a: (
       <>
-        Yes. Cable concealment is a $70 add-on per TV. 
-        We use an in-wall power kit or an external raceway, depending on the wall type.
+        Yes. A surface raceway is $40 per run. Routing inside drywall is $70 per run.
+        The in-wall cable concealment kit is $250 with installation.
       </>
     ),
   },

@@ -2,6 +2,7 @@
 import BookingFormSection from "@/app/components/BookingFormSection"
 import HideAfterBooking from "@/app/components/HideAfterBooking"
 import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
+import BookingWizard from "./preview/BookingWizard"
 
 export const metadata = {
   title: "Book TV Mounting in Nashville | PrimeTvNashville",
@@ -20,10 +21,15 @@ export const metadata = {
   },
 }
 
-export default function Page() {
+export default async function Page({ searchParams }) {
+  const params = await searchParams
+  const classic = params?.classic === "1" || Boolean(params?.promo || params?.service)
+
   return (
     <div className="bg-white text-black min-h-screen">
-      <BookingFormSection />
+      {classic ? <BookingFormSection /> : (
+        <div className="bg-[#f4f5f7] text-ink"><BookingWizard preview={false} /></div>
+      )}
 
       {/* The phone field and the opt-in box are on the last step of the form,
           which only appears once the earlier steps are filled in. This disabled

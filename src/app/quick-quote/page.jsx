@@ -1,5 +1,4 @@
-import QuickQuoteForm from "../components/QuickQuoteForm"
-import Link from "next/link"
+import QuickQuoteWizard from "./preview/QuickQuoteWizard"
 
 export const metadata = {
   title: "Quick Quote | TV Mounting Nashville | PrimeTvNashville",
@@ -9,15 +8,8 @@ export const metadata = {
 
 export default function QuickQuotePage() {
   return (
-    <>
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-xl mx-auto px-5 pt-6 pb-2">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-black transition mb-2">
-            ← Back to home
-          </Link>
-        </div>
-        <QuickQuoteForm titleAs="h1" />
-      </div>
-    </>
+    <div className="min-h-[calc(100dvh-6.25rem)] bg-[#f4f5f7] px-4 py-6 text-ink sm:px-8 sm:py-8">
+      <QuickQuoteWizard preview={false} />
+    </div>
   )
 }

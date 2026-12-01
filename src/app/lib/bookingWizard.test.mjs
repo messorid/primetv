@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { estimateBooking, prepareWizardBooking, validateWizardStep } from "./bookingWizard.js"
+import { bookingWireSummary, estimateBooking, prepareWizardBooking, validateWizardStep } from "./bookingWizard.js"
 
 const draft = {
   tvs: [{ model: "standard", size: "medium", mount: "I have a mount", wall: "Drywall" }, { model: "standard", size: "unsure", mount: "Not sure", wall: "Not sure" }],
@@ -50,7 +50,8 @@ test("a seven-TV request validates every TV and keeps all cable runs", () => {
   const largeBooking = { ...draft, tvs, runs: 7 }
   const { booking } = prepareWizardBooking(largeBooking)
   assert.equal(booking.tvs.length, 7)
-  assert.equal(booking.cableConcealment, 7)
+  assert.equal(booking.cableConcealment, 0)
+  assert.equal(bookingWireSummary(booking.tvs), "In-wall cable concealment kit × 7 (+$1750)")
   assert.deepEqual(estimateBooking(largeBooking), { amount: 2520, cable: 1750, confirm: true })
 
   tvs[6].size = ""
@@ -64,7 +65,8 @@ test("surface raceways add $40 per run and record the chosen wire service", () =
   const bookingDraft = { ...draft, cables: "raceway", extras: [], tvs: [tv, tv] }
   assert.deepEqual(estimateBooking(bookingDraft), { amount: 300, cable: 80, confirm: false })
   const { booking } = prepareWizardBooking(bookingDraft)
-  assert.equal(booking.cableConcealment, 2)
+  assert.equal(booking.cableConcealment, 0)
+  assert.equal(bookingWireSummary(booking.tvs), "Hide wires with a surface raceway × 2 (+$80)")
   assert.match(booking.tvs[0].comments, /surface raceway × 2/)
   assert.ok(validateWizardStep(2, { ...bookingDraft, runs: 0 }).runs)
 })
@@ -76,6 +78,7 @@ test("the $70 in-wall option charges only for runs behind drywall", () => {
   assert.deepEqual(estimateBooking(routing), { amount: 470, cable: 140, confirm: true })
   const { booking } = prepareWizardBooking(routing)
   assert.equal(booking.cableConcealment, 2)
+  assert.equal(bookingWireSummary(booking.tvs), "In-wall cable routing × 2 (+$140)")
   assert.match(booking.tvs[0].comments, /In-wall cable routing × 2/)
   assert.ok(prepareWizardBooking({ ...routing, runs: 3 }).errors.runs)
   assert.match(prepareWizardBooking({ ...routing, tvs: [brick] }).errors.cables, /drywall/)
@@ -83,7 +86,8 @@ test("the $70 in-wall option charges only for runs behind drywall", () => {
 
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {
   const { booking } = prepareWizardBooking(draft)
-  assert.equal(booking.cableConcealment, 2)
+  assert.equal(booking.cableConcealment, 0)
+  assert.equal(bookingWireSummary(booking.tvs), "In-wall cable concealment kit × 2 (+$500)")
   assert.match(booking.tvs[0].comments, /Soundbar mounting/)
   assert.equal(booking.tvs[1].size, "Not sure")
   assert.equal(booking.info.smsConsent, false)

@@ -12,6 +12,7 @@
 
 import { validateCoupon } from "./coupons.js"
 import { CABLE_RUN_PRICE } from "./tvSizes.js"
+import { bookingWireSummary } from "./bookingWizard.js"
 import { BLACK_FRIDAY_ON } from "./blackFriday.js"
 import {
   BRAND, emailDocument, heading, para, sectionTitle, details, panel, priceBox, buttons, fmtDate,
@@ -130,6 +131,7 @@ export function buildClientEmail(b, { organizer, smsConsentUrl } = {}) {
 
   const cableQty   = parseInt(b.cableConcealment) || 0
   const cableTotal = cableQty * CABLE_RUN_PRICE
+  const wireSummary = bookingWireSummary(tvList)
 
   const anyFrameTv = tvList.some(tv => tv?.model === "frame")
 
@@ -238,7 +240,8 @@ export function buildClientEmail(b, { organizer, smsConsentUrl } = {}) {
       date ? null : ["Time window", safe(timePreference)],
       date ? null : ["Address", fullAddress],
       serviceRow,
-      cableQty > 0 && !isCombo && !isHomeInst ? ["Add-on", `Cable Concealment ×${cableQty} (+$${cableTotal})`] : null,
+      !isCombo && !isHomeInst && wireSummary ? ["Add-on", safe(wireSummary)]
+        : cableQty > 0 && !isCombo && !isHomeInst ? ["Add-on", `Cable Concealment ×${cableQty} (+$${cableTotal})`] : null,
     ])}
 
     ${promoPriceBlock}

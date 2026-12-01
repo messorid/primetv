@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, Check, Copy, RotateCcw, Tv } from "lucide-react"
 import { MiniCalendar, TimeSlots } from "@/app/components/DateTimePicker"
+import { BOOKING_DONE_EVENT } from "@/app/components/HideAfterBooking"
 import {
   CheckboxField, ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextField, ZipField,
 } from "@/app/components/forms/FormKit"
@@ -89,7 +90,7 @@ function SetupSummary({ draft, estimate }) {
   )
 }
 
-export default function BookingWizard() {
+export default function BookingWizard({ preview = true }) {
   const [draft, setDraft] = useState(blankDraft)
   const [step, setStep] = useState(0)
   const [editingCount, setEditingCount] = useState(true)
@@ -100,6 +101,7 @@ export default function BookingWizard() {
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
   const [done, setDone] = useState(false)
+  const [customerNotified, setCustomerNotified] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const heading = useRef(null)
   const tvHeading = useRef(null)
@@ -245,12 +247,21 @@ export default function BookingWizard() {
     setSending(true)
     setErrorMessage("")
     try {
-      const res = await fetch("/api/booking/preview", {
+      const submission = { ...draft, campaign: readBookingCampaign() }
+      const res = await fetch(preview ? "/api/booking/preview" : "/api/booking", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, campaign: readBookingCampaign() }),
+        body: JSON.stringify(preview ? submission : { wizardDraft: submission }),
       })
       const result = await res.json()
-      if (res.ok && result.ok) {
+      if (res.ok && result.ok && (preview || result.saved || result.businessNotified)) {
+        if (!preview) {
+          setCustomerNotified(result.clientNotified === true)
+          window.gtag?.("event", "booking_complete", {
+            event_category: "conversion", page_path: "/book", service: "standard",
+            city: draft.address.city, form_name: "booking_form",
+          })
+          window.dispatchEvent(new Event(BOOKING_DONE_EVENT))
+        }
         shouldFocus.current = true
         setDone(true)
       } else if (result.errors) {
@@ -260,7 +271,7 @@ export default function BookingWizard() {
         goTo(errorStep, index)
         setErrors(firstTvError ? validateWizardStep(errorStep, draft, index) : result.errors)
       } else {
-        setErrorMessage("Could not complete the preview. Please try again.")
+        setErrorMessage("Could not complete your request. Please try again or call us.")
       }
     } catch {
       setErrorMessage("Could not connect. Your answers are still here.")
@@ -282,15 +293,19 @@ export default function BookingWizard() {
     <TextField id={`wizard-${key}`} label={label} value={draft[section][key]}
       onChange={value => updateField(key, value, section)} error={errors[key]} {...props} />
   )
-  const submitLabel = sending ? "Submitting…" : reviewing ? "Submit test booking" : nextTv === undefined ? "Continue" : "Next TV"
+  const submitLabel = sending ? "Submitting…" : reviewing ? (preview ? "Submit test booking" : "Request booking") : nextTv === undefined ? "Continue" : "Next TV"
   const showBack = step > 0 || editingTv
 
   if (done) return (
     <div className="mx-auto max-w-2xl px-4 py-14 sm:py-20">
       <div className="rounded-2xl border border-[#d9dde3] bg-white p-6 sm:p-9">
         <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-red-50 text-brand-dark"><Check aria-hidden="true" /></span>
-        <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">Your test booking is complete</h1>
-        <p className="my-3 text-body">This preview did not save a booking or send any messages.</p>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">
+          {preview ? "Your test booking is complete" : "We received your booking request"}
+        </h1>
+        <p className="my-3 text-body">{preview ? "This preview did not save a booking or send any messages."
+          : customerNotified ? "Check your email for the appointment details. Our team will confirm your time."
+          : "Our team will contact you to confirm the appointment."}</p>
         <div className="mt-6"><SetupSummary draft={draft} estimate={estimate} /></div>
         <button type="button" onClick={reset} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#15171c] px-4 font-semibold text-white">
           <RotateCcw aria-hidden="true" size={16} /> Start over
@@ -302,9 +317,9 @@ export default function BookingWizard() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-36 pt-6 sm:px-8 sm:pt-8 lg:pb-16">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-sm font-semibold text-muted">Booking preview <span className="font-normal">· Test submissions only</span></p>
-        <Link href="https://www.primetvnashville.com/get-installation-quote" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-dark underline underline-offset-4">
-          Other installations <ArrowRight aria-hidden="true" size={15} />
+        {preview && <p className="text-sm font-semibold text-muted">Booking preview <span className="font-normal">· Test submissions only</span></p>}
+        <Link href={preview ? "/get-installation-quote" : "/book?classic=1"} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-dark underline underline-offset-4">
+          {preview ? "Other installations" : "Packages, coupons and other services"} <ArrowRight aria-hidden="true" size={15} />
         </Link>
       </div>
       <nav aria-label="Booking progress" className="mb-8">

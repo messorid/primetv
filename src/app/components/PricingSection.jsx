@@ -13,7 +13,7 @@ const BASE = [
     price: "$110",
     unit: "per TV",
     features: ["Level, secure mount on studs", "Safety check and cleanup", "Drywall at no extra cost"],
-    href: "/book?service=tv-up-to-55",
+    href: "/book",
     cta: "Book a TV up to 55 in",
   },
   {
@@ -21,14 +21,16 @@ const BASE = [
     price: "$150",
     unit: "per TV",
     features: ["Two-person handling for large screens", "Level, secure mount on studs", "Drywall at no extra cost"],
-    href: "/book?service=tv-over-55",
+    href: "/book",
     cta: "Book a TV over 55 in",
     highlight: true,
   },
 ]
 
 const ADDONS = [
-  ["Cable concealment", "From $70 per TV"],
+  ["Surface raceway", "$40 per run"],
+  ["In-wall cable routing (drywall only)", "$70 per run"],
+  ["In-wall kit with installation", "$250 per kit"],
   ["Over a fireplace", "From $25 extra"],
   ["Brick, stone, tile, concrete or metal wall", "From $25 extra"],
   ["Drywall", "No extra charge"],

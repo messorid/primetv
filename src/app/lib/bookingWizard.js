@@ -38,6 +38,17 @@ export const wizardCableOption = value => WIZARD_CABLES.find(option => option.va
 export const wizardCableRunLimit = (option, tvs) => option?.drywallOnly
   ? tvs.filter(tv => tv?.wall === DRYWALL).length
   : tvs.length
+
+export function bookingWireSummary(tvs) {
+  const service = Array.isArray(tvs) ? tvs[0]?.wireService : undefined
+  const option = wizardCableOption(service?.option)
+  if (!option || option.amount === 0) return ""
+  if (option.amount === null) return "Wire concealment to confirm"
+  const quantity = service.quantity
+  return Number.isInteger(quantity) && quantity > 0 && quantity <= WIZARD_MAX_TVS
+    ? `${option.label} × ${quantity} (+$${option.amount * quantity})`
+    : ""
+}
 export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
 export const WIZARD_MAX_TVS = 100
 
@@ -134,8 +145,10 @@ export function prepareWizardBooking(draft) {
       measurements: tv.model === "frame" ? text(tv.measurements) : "",
       wallType: tv.wall,
       comments: [`Mount: ${tv.mount}`, ...(index === 0 ? notes : [])].join(" · "),
+      ...(index === 0 && option.amount !== 0 ? { wireService: { option: option.value, quantity: cableQuantity } } : {}),
     })),
-    cableConcealment: cableQuantity,
+    // Older records use this count for the $70 service. Other choices travel with the TV details.
+    cableConcealment: option.drywallOnly ? cableQuantity : 0,
     address: {
       zip: text(draft.address.zip), street: text(draft.address.street), apt: text(draft.address.apt),
       city: text(draft.address.city), state: text(draft.address.state),

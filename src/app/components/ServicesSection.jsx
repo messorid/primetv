@@ -4,7 +4,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { Section, SectionHeader } from "./ui/Section"
-import { BLACK_FRIDAY_ON, BF_CODE_LINE } from "../lib/blackFriday"
+import { BLACK_FRIDAY_ON, BF_CODE_LINE, bfBookHref } from "../lib/blackFriday"
 
 // While the sale is on, the two bundles are shown in the Black Friday section
 // above, and every other card announces the 10% code next to its regular price.
@@ -22,7 +22,7 @@ const SERVICES = [
     notes: ["Same visit same address", "Bracket not included", "Drywall no extra"],
     promo: true,
     ctaLabel: "Use promo",
-    href: "/book",
+    href: bfBookHref("2x55"),
   },
   {
     slug: "promo-2tvs-over55",
@@ -34,7 +34,7 @@ const SERVICES = [
     notes: ["Same visit same address", "Bracket not included", "Two person handling"],
     promo: true,
     ctaLabel: "Use promo",
-    href: "/book",
+    href: bfBookHref("2x70"),
   },
   {
     slug: "tv-up-to-55",
@@ -74,9 +74,9 @@ const SERVICES = [
   {
     slug: "cable-concealment",
     title: "Cable concealment",
-    desc: "In wall power kit or external raceway",
+    desc: "Surface raceway, drywall routing or an installed in-wall kit",
     img: "/images/tv2.jpeg",
-    priceLabel: "From $70 add on",
+    priceLabel: "From $40 add on",
     time: "30 to 60 min",
     notes: ["Add on per TV"],
     addon: true,
@@ -107,7 +107,7 @@ export default function ServicesSection() {
   )
 }
 
-function ServiceCard({ slug, title, desc, img, priceLabel, time, notes = [], promo, addon, highlight }) {
+function ServiceCard({ href, title, desc, img, priceLabel, time, notes = [], promo, addon, highlight }) {
   const tag = promo ? "Promo" : addon ? "Add-on" : highlight ? "Most booked" : null
   const cta = promo ? "Book this promo" : addon ? "Add to a booking" : "Book this service"
   return (
@@ -134,7 +134,7 @@ function ServiceCard({ slug, title, desc, img, priceLabel, time, notes = [], pro
           {notes.map(n => <li key={n} className="hidden sm:list-item">{n}</li>)}
         </ul>
         <Link
-          href={`/book?service=${encodeURIComponent(slug)}`}
+          href={href}
           className={`flex min-h-[48px] items-center justify-center rounded-full px-5 text-base font-bold transition-colors ${
             promo || highlight ? "bg-brand text-white hover:bg-brand-dark" : "border-2 border-zinc-300 text-ink hover:border-ink"
           }`}

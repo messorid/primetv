@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react"
 import { ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextAreaField, TextField } from "@/app/components/forms/FormKit"
-import { QUOTE_SERVICES, QUOTE_TV_QUANTITIES, QUOTE_TV_SIZES, QUOTE_TV_TYPES, validateQuoteStep } from "@/app/lib/quickQuoteWizard"
+import { prepareQuickQuote, QUOTE_SERVICES, QUOTE_TV_QUANTITIES, QUOTE_TV_SIZES, QUOTE_TV_TYPES, validateQuoteStep } from "@/app/lib/quickQuoteWizard"
 
 const STEPS = ["Your project", "Your contact"]
 const EMPTY_QUOTE = {
@@ -12,7 +12,7 @@ const EMPTY_QUOTE = {
 }
 const BUTTON = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 font-bold"
 
-export default function QuickQuoteWizard() {
+export default function QuickQuoteWizard({ preview = true }) {
   const [draft, setDraft] = useState(EMPTY_QUOTE)
   const [step, setStep] = useState(0)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -71,11 +71,18 @@ export default function QuickQuoteWizard() {
 
     setStatus("sending")
     try {
-      const response = await fetch("/api/quote/preview", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft),
+      const quote = prepareQuickQuote(draft)
+      if (quote.errors) {
+        goTo(quote.step)
+        setErrors(quote.errors)
+        return
+      }
+      const response = await fetch(preview ? "/api/quote/preview" : quote.endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(preview ? draft : quote.payload),
       })
       const result = await response.json()
       if (response.ok && result.ok) {
+        if (!preview && isTv) window.gtag?.("event", "quote_form_submit", { event_category: "lead", event_label: "quick_quote" })
         focusHeading.current = true
         setStatus("done")
       } else if (result.errors) {
@@ -103,8 +110,11 @@ export default function QuickQuoteWizard() {
   if (done) return (
     <section className="mx-auto max-w-2xl rounded-2xl border border-[#d9dde3] bg-white p-5 sm:p-8">
       <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-red-50 text-brand-dark"><Check aria-hidden="true" /></span>
-      <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">Your test quote is complete</h1>
-      <p className="mt-2 text-muted">This preview did not save a quote or send any messages.</p>
+      <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">
+        {preview ? "Your test quote is complete" : "We received your quote request"}
+      </h1>
+      <p className="mt-2 text-muted">{preview ? "This preview did not save a quote or send any messages."
+        : "Our team will contact you about pricing and availability."}</p>
       <button type="button" onClick={() => { setDraft(EMPTY_QUOTE); setDetailsOpen(false); goTo(0) }}
         className={`${BUTTON} mt-6 bg-[#15171c] text-white`}>Start over</button>
     </section>
@@ -112,7 +122,7 @@ export default function QuickQuoteWizard() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <p className="mb-4 text-sm font-semibold text-muted">Quote preview <span className="font-normal">· Test submissions only</span></p>
+      {preview && <p className="mb-4 text-sm font-semibold text-muted">Quote preview <span className="font-normal">· Test submissions only</span></p>}
       <nav aria-label="Quote progress" className="mb-5">
         <ol className="grid grid-cols-2 gap-2.5">
           {STEPS.map((label, index) => (
@@ -167,7 +177,7 @@ export default function QuickQuoteWizard() {
         {Object.keys(errors).length > 0 && (
           <div className="mt-5"><ErrorSummary errors={errors} onJump={key => document.getElementById(`quote-${key}`)?.focus()} /></div>
         )}
-        {status === "error" && <div className="mt-5"><FormAlert tone="error">Could not submit the test quote. Your answers are still here.</FormAlert></div>}
+        {status === "error" && <div className="mt-5"><FormAlert tone="error">Could not submit your quote. Your answers are still here.</FormAlert></div>}
         <div className={`flex flex-wrap gap-2.5 ${step === 0 ? "mt-3 sm:mt-6" : "mt-6"}`}>
           {step === 1 && (
             <button type="button" disabled={sending} onClick={() => goTo(0)} className={`${BUTTON} border border-[#b6bbc3]`}>
@@ -175,7 +185,7 @@ export default function QuickQuoteWizard() {
             </button>
           )}
           <button type="submit" disabled={sending} className={`${BUTTON} flex-1 bg-brand text-white hover:bg-brand-dark disabled:opacity-70 sm:flex-none`}>
-            {sending ? "Submitting…" : step === 0 ? "Continue" : "Submit test quote"}
+            {sending ? "Submitting…" : step === 0 ? "Continue" : preview ? "Submit test quote" : "Request quote"}
             {!sending && <ArrowRight aria-hidden="true" size={16} />}
           </button>
         </div>

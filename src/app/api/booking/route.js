@@ -17,10 +17,16 @@ import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
 import { BLACK_FRIDAY_ON, isBfCode } from "../../lib/blackFriday.js"
 import { teamToNotify } from "../../lib/staff.js"
 import { cleanBookingCampaign } from "../../lib/bookingCampaign.js"
+import { prepareWizardBooking } from "../../lib/bookingWizard.js"
 
 export async function POST(request) {
   try {
-    const body = await request.json()
+    let body = await request.json()
+    if (body && Object.hasOwn(body, "wizardDraft")) {
+      const result = prepareWizardBooking(body.wizardDraft)
+      if (!result.booking) return Response.json(result, { status: 400 })
+      body = result.booking
+    }
     // An already-open booking form can still submit a code after the sale ends.
     if (isBfCode(body.couponCode) && (!BLACK_FRIDAY_ON || body.bookingMode === "promo")) {
       body.couponCode = ""

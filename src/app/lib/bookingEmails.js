@@ -15,6 +15,7 @@ import {
   panel, customerCard, contactActions, appointmentBlock,
 } from "./emailLayout.js"
 import { PROMO_PRICES, HOME_INSTALL_LABELS, CABLE_RUN_PRICE } from "./clientEmail.js"
+import { bookingWireSummary } from "./bookingWizard.js"
 import { BLACK_FRIDAY_ON } from "./blackFriday.js"
 
 function rawAddress(a = {}) {
@@ -66,6 +67,7 @@ function tvCards(tvs) {
 export function buildBusinessBookingEmail(body) {
   const c = context(body)
   const { info } = c
+  const wireSummary = bookingWireSummary(c.tvs)
 
   const modeLabel = c.isHomeInst ? "Home Installation" : c.isCombo ? "Bundle (custom)" : c.isPromo ? (BLACK_FRIDAY_ON ? "Black Friday Promo" : "Promo Package") : "Standard"
 
@@ -74,7 +76,8 @@ export function buildBusinessBookingEmail(body) {
     c.hasPromo ? ["Promo", `${esc(body.selectedPromo)} — <strong>${esc(c.promoPrice)}</strong>`] : null,
     c.isHomeInst ? ["Service", `<strong>${esc(c.homeInstLbl)}</strong> — quote based`] : null,
     c.anyFrameTv ? ["Frame TV", "Yes — quote based"] : null,
-    (c.isStandard || c.isPromo) && c.cableQty > 0 ? ["Cable concealment", `×${c.cableQty} — $${c.cableTotal}`] : null,
+    wireSummary ? ["Cable options", esc(wireSummary)]
+      : (c.isStandard || c.isPromo) && c.cableQty > 0 ? ["Cable concealment", `×${c.cableQty} — $${c.cableTotal}`] : null,
     body.couponCode ? ["Coupon", `${esc(body.couponCode)} — ${esc(body.appliedCouponLabel)}`] : null,
     body.customQuote ? ["Custom quote", body.customMode === "sized" ? "TV size &amp; qty" : "Comment only"] : null,
     body.customQuote && body.customMode === "sized" && body.customTvSize
