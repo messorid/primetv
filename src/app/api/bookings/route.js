@@ -779,6 +779,7 @@ function toBooking(row) {
     email:              row.email,
     phone:              row.phone,
     referral:           row.referral,
+    campaign:           row.campaign_attribution ?? null,
     payment:            row.payment,
     date:               row.date,
     timePreference:     row.time_pref,

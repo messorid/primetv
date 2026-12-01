@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { validateCoupon } from "@/app/lib/coupons"
-import { TV_SIZES, priceHintForSize } from "@/app/lib/tvSizes"
+import { CABLE_RUN_PRICE, TV_SIZES, priceHintForSize } from "@/app/lib/tvSizes"
+import { readBookingCampaign } from "@/app/lib/bookingCampaign"
 import { MiniCalendar, TimeSlots } from "./DateTimePicker"
 import {
   TextField, PhoneField, EmailField, ZipField, SelectField, ChoiceGroup,
@@ -50,10 +51,6 @@ const HOME_INSTALL_SERVICES = [
 // on they are shown as "Black Friday Promo", with their artwork.
 const PROMOS = BF_PROMOS.map(p => ({ label: p.label, price: `From $${p.amount}`, image: p.image }))
 const PROMO_TAB = BLACK_FRIDAY_ON ? "Black Friday Promo" : "Promos"
-
-// Per hidden cable run. The booking emails charge the same (CABLE_RUN_PRICE in
-// lib/clientEmail.js), so change both together.
-const CABLE_RUN_PRICE = 70
 
 const REFERRAL_OPTIONS = ["Google", "Instagram", "Facebook", "TikTok", "YouTube", "Friend", "Other"]
 // No cards and no checks — the note under the choices says so too.
@@ -283,6 +280,7 @@ export default function BookingFormSection() {
           timePreference,
           address,
           info,
+          campaign: readBookingCampaign(),
         }),
       })
       if (!res.ok) throw new Error()

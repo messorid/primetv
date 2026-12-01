@@ -1,0 +1,110 @@
+import { cleanBookingCampaign } from "./bookingCampaign.js"
+import { isValidEmail, isValidName, isValidUSPhone, isValidZip, MESSAGES, validate } from "./formValidation.js"
+import { CABLE_RUN_PRICE as BOOKING_CABLE_PRICE, priceHintForSize } from "./tvSizes.js"
+
+const sizes = [
+  ["small", "42″ and under", 42], ["medium", "43–55″", 55],
+  ["large", "56–70″", 70], ["oversize", "71″ and up", 71],
+  ["unsure", "Not sure", 0],
+]
+export const WIZARD_SIZES = sizes.map(([value, label, priceSize]) => {
+  const hint = priceHintForSize(priceSize)
+  return { value, label, amount: Number(hint.match(/\$(\d+)/)?.[1]) || null }
+})
+export const WIZARD_MOUNTS = [
+  "I have a mount", "Fixed mount", "Tilting mount", "Full-motion mount", "Not sure",
+]
+export const WIZARD_WALLS = ["Drywall", "Brick / Stone", "Concrete", "Tile", "Metal / Steel", "Not sure"]
+export const WIZARD_CABLES = ["Keep wires visible", "External wire cover", "Hide wires in the wall", "Not sure"]
+export const WIZARD_EXTRAS = ["Soundbar mounting", "Remove an existing TV", "Mount above a fireplace"]
+export { BOOKING_CABLE_PRICE }
+export const WIZARD_MAX_TVS = 5
+
+const nashvilleDate = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago",
+})
+export function nashvilleToday(now = new Date()) {
+  return nashvilleDate.format(now)
+}
+
+const text = (value, limit = 120) => typeof value === "string" ? value.trim().slice(0, limit) : ""
+const isSlot = value => /^(?:7|8|9|10|11):(?:00|30) AM$|^(?:12|[1-7]):(?:00|30) PM$|^8:00 PM$/.test(value)
+const isDate = value => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value)
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value && value >= nashvilleToday()
+}
+
+export function validateWizardStep(step, draft) {
+  const items = Array.isArray(draft.tvs) ? draft.tvs : []
+  if (step === 0) {
+    if (!items.length || items.length > WIZARD_MAX_TVS) return { tvs: "Choose between one and five TVs." }
+    return validate(items.map((tv, index) => [`size-${index}`, WIZARD_SIZES.some(item => item.value === tv?.size), `Choose a size for TV ${index + 1}.`]))
+  }
+  if (step === 1) return validate(items.flatMap((tv, index) => [
+    [`mount-${index}`, WIZARD_MOUNTS.includes(tv?.mount), `Choose a mount option for TV ${index + 1}.`],
+    [`wall-${index}`, WIZARD_WALLS.includes(tv?.wall), `Choose a wall type for TV ${index + 1}.`],
+  ]))
+  if (step === 2) return validate([
+    ["cables", WIZARD_CABLES.includes(draft.cables), "Choose a wire option."],
+    ["runs", draft.cables !== WIZARD_CABLES[2] || (Number.isInteger(draft.runs) && draft.runs >= 1 && draft.runs <= items.length), "Choose the number of cable runs."],
+  ])
+  if (step === 3) return validate([
+    ["zip", isValidZip(draft.address?.zip), MESSAGES.zip],
+    ["street", text(draft.address?.street).length >= 3, "Enter the street address."],
+    ["city", text(draft.address?.city).length >= 2, "Enter the city."],
+    ["state", /^[A-Z]{2}$/.test(draft.address?.state || ""), "Enter the two-letter state."],
+    ["date", isDate(draft.date), "Choose an upcoming installation date."],
+    ["time", isSlot(draft.time), "Choose a time."],
+  ])
+  return validate([
+    ["firstName", isValidName(draft.info?.firstName), "Enter your first name."],
+    ["lastName", isValidName(draft.info?.lastName), "Enter your last name."],
+    ["phone", isValidUSPhone(draft.info?.phone), MESSAGES.phone],
+    ["email", isValidEmail(draft.info?.email), MESSAGES.email],
+    ["agreed", draft.info?.agreed === true, "Accept the terms to continue."],
+  ])
+}
+
+export function estimateBooking(draft) {
+  const quoted = draft.tvs.map(tv => WIZARD_SIZES.find(size => size.value === tv.size))
+  const cable = draft.cables === WIZARD_CABLES[2] ? BOOKING_CABLE_PRICE * draft.runs : 0
+  const confirm = draft.tvs.some((tv, index) =>
+    (tv.size && quoted[index]?.amount == null) || (tv.mount && tv.mount !== WIZARD_MOUNTS[0]) ||
+    (tv.wall && tv.wall !== WIZARD_WALLS[0]),
+  ) || (draft.cables && draft.cables !== WIZARD_CABLES[0]) || draft.extras.length > 0
+  return { amount: quoted.reduce((total, item) => total + (item?.amount ?? 0), cable), cable, confirm }
+}
+
+export function prepareWizardBooking(draft) {
+  if (!draft || typeof draft !== "object") return { errors: { tvs: "Choose your TV setup." } }
+  for (let step = 0; step < 5; step++) {
+    const errors = validateWizardStep(step, draft)
+    if (Object.keys(errors).length) return { step, errors }
+  }
+  const extras = WIZARD_EXTRAS.filter(extra => Array.isArray(draft.extras) && draft.extras.includes(extra))
+  const wireNotes = draft.cables === WIZARD_CABLES[0] || draft.cables === WIZARD_CABLES[2] ? [] : [`Wires: ${draft.cables}`]
+  const notes = [...wireNotes, ...extras]
+  return { booking: {
+    bookingMode: "standard",
+    tvs: draft.tvs.map((tv, index) => ({
+      model: "standard",
+      size: WIZARD_SIZES.find(size => size.value === tv.size).label,
+      wallType: tv.wall,
+      comments: [`Mount: ${tv.mount}`, ...(index === 0 ? notes : [])].join(" · "),
+    })),
+    cableConcealment: draft.cables === WIZARD_CABLES[2] ? draft.runs : 0,
+    address: {
+      zip: text(draft.address.zip), street: text(draft.address.street), apt: text(draft.address.apt),
+      city: text(draft.address.city), state: text(draft.address.state),
+    },
+    date: draft.date,
+    timePreference: draft.time,
+    info: {
+      firstName: text(draft.info.firstName), lastName: text(draft.info.lastName),
+      phone: text(draft.info.phone, 32), email: text(draft.info.email, 254),
+      payment: "", referral: text(draft.info.referral, 32), agreed: true, smsConsent: draft.info.smsConsent === true,
+    },
+    campaign: cleanBookingCampaign(draft.campaign),
+  } }
+}

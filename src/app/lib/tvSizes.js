@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const TV_SIZES = [24, 32, 40, 43, 50, 55, 58, 60, 65, 70, 75, 77, 82, 85, 86, 98]
+export const CABLE_RUN_PRICE = 70
 
 // Approximate only — the final figure is set by a sales rep, never by this hint.
 export function priceHintForSize(size) {

@@ -16,6 +16,7 @@ import { toE164 } from "../../lib/smsRules.js"
 import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
 import { isBfCode } from "../../lib/blackFriday.js"
 import { teamToNotify } from "../../lib/staff.js"
+import { cleanBookingCampaign } from "../../lib/bookingCampaign.js"
 
 export async function POST(request) {
   try {
@@ -95,6 +96,7 @@ export async function POST(request) {
     // combo_details so every quote-based job description reads from one column,
     // with booking_mode telling the two apart.
     const jobDescription = isHomeInst ? (homeInstallDetails || "") : (comboDetails || "")
+    const campaign = cleanBookingCampaign(body.campaign)
 
     const insertBooking = (sql) => sql`
       INSERT INTO bookings
@@ -102,7 +104,7 @@ export async function POST(request) {
          address, promo, coupon_code, coupon_label, coupon_comment, tvs,
          more_tvs, more_tvs_comment, booking_mode, cable_concealment, combo_details,
          home_install_service,
-         custom_quote, custom_mode, custom_tv_size, custom_tv_qty, custom_price)
+         custom_quote, custom_mode, custom_tv_size, custom_tv_qty, custom_price, campaign_attribution)
       VALUES
         (${info.firstName}, ${info.lastName}, ${info.email}, ${info.phone},
          ${info.referral}, ${info.payment}, ${date}, ${timePreference},
@@ -114,7 +116,7 @@ export async function POST(request) {
          ${isHomeInst ? (homeInstallService || "") : ""},
          ${!!customQuote}, ${customMode || null}, ${customTvSize || null},
          ${customQuote && customMode === "sized" ? (parseInt(customTvQty) || null) : null},
-         ${customPriceNum})
+         ${customPriceNum}, ${campaign ? JSON.stringify(campaign) : null}::jsonb)
     `
 
     async function ensureSchema(sql) {
@@ -144,6 +146,7 @@ export async function POST(request) {
       await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS custom_tv_qty INT`
       await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS custom_price NUMERIC(10,2)`
       await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS home_install_service TEXT`
+      await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS campaign_attribution JSONB`
       await applySchemaFixes(sql)
     }
 

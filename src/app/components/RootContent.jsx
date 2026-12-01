@@ -1,16 +1,19 @@
 "use client"
 import { usePathname } from "next/navigation"
+import { useEffect } from "react"
 import { MotionConfig } from "framer-motion"
 import Navbar from "./Navbar"
 import Footer from "./Footer"
 import StickyGate from "./StickyGate"
+import { readBookingCampaign } from "../lib/bookingCampaign"
 
 export default function RootContent({ children }) {
   const path = usePathname()
+  useEffect(() => { readBookingCampaign() }, [path])
   // The admin, the job closeout (handed to a customer to sign) and the crew
   // page are
   // tools, not marketing pages: no site header, footer or call-to-action bar.
-  const bare = path.startsWith("/admin") || path.startsWith("/job/") || path.startsWith("/crew/")
+  const bare = path.startsWith("/admin") || path.startsWith("/job/") || path.startsWith("/crew/") || path === "/book/preview"
 
   if (bare) return <MotionConfig reducedMotion="user">{children}</MotionConfig>
 

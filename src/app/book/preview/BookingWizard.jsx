@@ -1,0 +1,363 @@
+"use client"
+
+import Link from "next/link"
+import { useEffect, useRef, useState } from "react"
+import { ArrowDown, ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Tv } from "lucide-react"
+import { MiniCalendar, TimeSlots } from "@/app/components/DateTimePicker"
+import {
+  CheckboxField, ChoiceGroup, EmailField, ErrorSummary, FormAlert, PhoneField, SelectField, TextField, ZipField,
+} from "@/app/components/forms/FormKit"
+import { readBookingCampaign } from "@/app/lib/bookingCampaign"
+import {
+  BOOKING_CABLE_PRICE, WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MOUNTS, WIZARD_SIZES, WIZARD_WALLS,
+  estimateBooking, nashvilleToday, validateWizardStep,
+} from "@/app/lib/bookingWizard"
+import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
+
+const STEPS = [
+  { label: "TVs", title: "Which TVs are we mounting?", description: "Choose a size for each TV. You can add up to five." },
+  { label: "Mount & wall", title: "How will we mount them?", description: "Tell us about the bracket and the surface for each TV." },
+  { label: "Extras", title: "Want to add anything?", description: "Choose what to do with the wires and add any other services you need." },
+  { label: "Schedule", title: "Where and when?", description: "Enter the service address and pick your preferred appointment." },
+  { label: "Review", title: "Review and request your booking", description: "Confirm your contact details and check your setup before submitting." },
+]
+const SIZE_OPTIONS = WIZARD_SIZES.map(size => ({ ...size, desc: size.amount ? `From $${size.amount}` : "Price to confirm" }))
+const CHANNELS = ["Google", "Facebook", "Instagram", "TikTok", "YouTube", { value: "Friend", label: "Friend or referral" }, "Other"]
+const DISPLAY_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
+const emptyTv = id => ({ id, size: "", mount: "", wall: "" })
+const blankDraft = () => ({
+  tvs: [emptyTv(1)], cables: WIZARD_CABLES[0], runs: 1, extras: [],
+  address: { zip: "", street: "", apt: "", city: "", state: "TN" },
+  date: "", time: "",
+  info: { firstName: "", lastName: "", phone: "", email: "", referral: "", smsConsent: false, agreed: false },
+})
+
+function SetupSummary({ draft, estimate }) {
+  const ready = draft.tvs.some(tv => tv.size)
+  const scheduled = draft.date && draft.time
+  return (
+    <section id="booking-estimate" tabIndex={-1} aria-labelledby="booking-estimate-title" className="scroll-mt-4 rounded-2xl border border-[#d9dde3] bg-white p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3 border-b border-[#e4e7ea] pb-4">
+        <h2 id="booking-estimate-title" className="text-lg font-bold">Your installation</h2>
+        <Tv aria-hidden="true" size={20} className="text-brand-dark" />
+      </div>
+      {!ready && <p className="py-4 text-sm text-muted">Select a TV size to see pricing.</p>}
+      <ul className="divide-y divide-[#e4e7ea]">
+        {draft.tvs.filter(tv => tv.size).map(tv => {
+          const option = WIZARD_SIZES.find(size => size.value === tv.size)
+          const details = [tv.mount, tv.wall].filter(Boolean).join(" · ")
+          return (
+            <li key={tv.id} className="py-3">
+              <div className="flex justify-between gap-3 text-sm font-semibold">
+                <span>{option.label}</span>
+                <span className="shrink-0">{option.amount ? `$${option.amount}+` : "To confirm"}</span>
+              </div>
+              {details && <p className="mt-0.5 text-sm text-muted">{details}</p>}
+            </li>
+          )
+        })}
+        {draft.cables !== WIZARD_CABLES[0] && (
+          <li className="flex justify-between gap-2 py-3 text-sm">
+            <span>{draft.cables}{estimate.cable > 0 && draft.runs > 1 ? ` × ${draft.runs}` : ""}</span>
+            <span className="shrink-0 font-semibold">{estimate.cable ? `$${estimate.cable}+` : "To confirm"}</span>
+          </li>
+        )}
+        {draft.extras.length > 0 && <li className="py-3 text-sm text-muted">{draft.extras.join(" · ")}</li>}
+        {scheduled && <li className="py-3 text-sm font-semibold">{DISPLAY_DATE.format(new Date(draft.date))} · {draft.time}</li>}
+      </ul>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-[#e4e7ea] pt-4">
+        <span className="text-sm font-semibold">Estimated starting price</span>
+        <strong aria-live="polite" className="text-2xl tracking-tight text-brand-dark">
+          {estimate.amount ? `$${estimate.amount}+` : ready ? "To confirm" : "—"}
+        </strong>
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        {estimate.confirm ? "Quote-only options are confirmed separately. Your final price is confirmed before the visit." : "Your final price is confirmed before the visit."}
+      </p>
+    </section>
+  )
+}
+
+export default function BookingWizard() {
+  const [draft, setDraft] = useState(blankDraft)
+  const [step, setStep] = useState(0)
+  const [errors, setErrors] = useState({})
+  const [sending, setSending] = useState(false)
+  const [done, setDone] = useState(false)
+  const [errorMessage, setErrorMessage] = useState("")
+  const heading = useRef(null)
+  const shouldFocus = useRef(false)
+  const nextId = useRef(2)
+  const reviewing = step === STEPS.length - 1
+  const estimate = estimateBooking(draft)
+
+  useEffect(() => {
+    if (shouldFocus.current) {
+      shouldFocus.current = false
+      heading.current?.focus()
+    }
+  }, [step, done])
+
+  function updateField(key, value, section) {
+    setErrors(current => {
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setDraft(current => section ? { ...current, [section]: { ...current[section], [key]: value } } : { ...current, [key]: value })
+  }
+
+  function updateTv(index, field, value) {
+    setErrors(current => {
+      const next = { ...current }
+      delete next[`${field}-${index}`]
+      return next
+    })
+    setDraft(current => ({
+      ...current, tvs: current.tvs.map((tv, i) => i === index ? { ...tv, [field]: value } : tv),
+    }))
+  }
+
+  function removeTv(index) {
+    setErrors({})
+    setDraft(current => ({
+      ...current, runs: Math.min(current.runs, current.tvs.length - 1),
+      tvs: current.tvs.filter((_, i) => i !== index),
+    }))
+  }
+
+  function goTo(next) {
+    setErrors({})
+    setErrorMessage("")
+    shouldFocus.current = true
+    setStep(next)
+  }
+
+  async function advance(event) {
+    event.preventDefault()
+    if (sending) return
+    const issues = validateWizardStep(step, draft)
+    setErrors(issues)
+    if (Object.keys(issues).length) return
+    if (!reviewing) { goTo(step + 1); return }
+
+    setSending(true)
+    setErrorMessage("")
+    try {
+      const res = await fetch("/api/booking/preview", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, campaign: readBookingCampaign() }),
+      })
+      const result = await res.json()
+      if (res.ok && result.ok) {
+        shouldFocus.current = true
+        setDone(true)
+      } else if (result.errors) {
+        goTo(result.step ?? step)
+        setErrors(result.errors)
+      } else {
+        setErrorMessage("Could not complete the preview. Please try again.")
+      }
+    } catch {
+      setErrorMessage("Could not connect. Your answers are still here.")
+    } finally {
+      setSending(false)
+    }
+  }
+
+  function reset() {
+    setDraft(blankDraft())
+    nextId.current = 2
+    setDone(false)
+    goTo(0)
+  }
+
+  const textInput = (section, key, label, props = {}) => (
+    <TextField id={`wizard-${key}`} label={label} value={draft[section][key]}
+      onChange={value => updateField(key, value, section)} error={errors[key]} {...props} />
+  )
+  const submitLabel = sending ? "Submitting…" : reviewing ? "Submit test booking" : "Continue"
+
+  if (done) return (
+    <div className="mx-auto max-w-2xl px-4 py-14 sm:py-20">
+      <div className="rounded-2xl border border-[#d9dde3] bg-white p-6 sm:p-9">
+        <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-red-50 text-brand-dark"><Check aria-hidden="true" /></span>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight">Your test booking is complete</h1>
+        <p className="my-3 text-body">This preview did not save a booking or send any messages.</p>
+        <div className="mt-6"><SetupSummary draft={draft} estimate={estimate} /></div>
+        <button type="button" onClick={reset} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#15171c] px-4 font-semibold text-white">
+          <RotateCcw aria-hidden="true" size={16} /> Start over
+        </button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-36 pt-6 sm:px-8 sm:pt-8 lg:pb-16">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-sm font-semibold text-muted">Booking preview <span className="font-normal">· Test submissions only</span></p>
+        <Link href="https://www.primetvnashville.com/get-installation-quote" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-dark underline underline-offset-4">
+          Other installations <ArrowRight aria-hidden="true" size={15} />
+        </Link>
+      </div>
+      <nav aria-label="Booking progress" className="mb-8">
+        <ol className="grid grid-cols-5 gap-1.5 sm:gap-3">
+          {STEPS.map(({ label }, index) => (
+            <li key={label} aria-current={index === step ? "step" : undefined}>
+              <span aria-hidden="true" className={`mb-2 block h-1.5 rounded-full ${index <= step ? "bg-brand" : "bg-[#d5d9de]"}`} />
+              <span className={`block text-xs leading-tight sm:text-sm ${index === step ? "font-bold text-ink" : "text-muted"}`}>{label}</span>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-7">
+        <form id="booking-wizard-form" noValidate onSubmit={advance} className="min-w-0 rounded-2xl border border-[#d9dde3] bg-white p-4 sm:p-7 lg:p-8">
+          <p className="mb-2 text-sm font-bold text-brand-dark">Step {step + 1} of {STEPS.length}</p>
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-black tracking-tight sm:text-4xl">{STEPS[step].title}</h1>
+          <p className="mb-6 mt-2 text-base text-muted">{STEPS[step].description}</p>
+          <fieldset disabled={sending} className="min-w-0 space-y-5">
+            <legend className="sr-only">{STEPS[step].label}</legend>
+            {step === 0 && (
+              <>
+                {draft.tvs.map((tv, index) => (
+                  <div key={tv.id} className="rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-3 sm:p-4">
+                    {draft.tvs.length > 1 && <button type="button" onClick={() => removeTv(index)}
+                      className="mb-1 min-h-9 text-sm font-semibold text-brand-dark underline underline-offset-2">Remove TV {index + 1}</button>}
+                    <ChoiceGroup id={`wizard-size-${index}`} legend={`TV ${index + 1} size`} options={SIZE_OPTIONS}
+                      columns={2} value={tv.size} onChange={v => updateTv(index, "size", v)} error={errors[`size-${index}`]} />
+                  </div>
+                ))}
+                {draft.tvs.length < WIZARD_MAX_TVS && (
+                  <button type="button" onClick={() => {
+                    const tv = emptyTv(nextId.current++)
+                    setDraft(current => ({ ...current, tvs: [...current.tvs, tv] }))
+                  }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b6bbc3] px-4 text-sm font-bold">
+                    <Plus aria-hidden="true" size={17} /> Add another TV
+                  </button>
+                )}
+              </>
+            )}
+            {step === 1 && draft.tvs.map((tv, index) => (
+              <section key={tv.id} className="space-y-4 rounded-xl border border-[#e0e4e8] bg-[#f7f8fa] p-4">
+                <h2 className="font-bold">TV {index + 1} · {WIZARD_SIZES.find(s => s.value === tv.size)?.label}</h2>
+                <ChoiceGroup id={`wizard-mount-${index}`} legend="What mount will we use?" options={WIZARD_MOUNTS.map((value, i) => ({ value, label: value, desc: i === 0 ? "You provide it" : "Price to confirm" }))}
+                  columns={2} value={tv.mount} onChange={v => updateTv(index, "mount", v)} error={errors[`mount-${index}`]} />
+                <ChoiceGroup id={`wizard-wall-${index}`} legend="What kind of wall?" options={WIZARD_WALLS.map((value, i) => ({ value, label: value, desc: i === 0 ? "Standard installation" : "Price to confirm" }))}
+                  columns={2} value={tv.wall} onChange={v => updateTv(index, "wall", v)} error={errors[`wall-${index}`]} />
+              </section>
+            ))}
+            {step === 2 && (
+              <>
+                <ChoiceGroup id="wizard-cables" legend="What should we do with the wires?" options={WIZARD_CABLES.map((value, i) => ({
+                  value, label: value, desc: i === 0 ? "Included" : i === 2 ? `From $${BOOKING_CABLE_PRICE} per run` : "Price to confirm",
+                }))} columns={2} value={draft.cables} onChange={v => updateField("cables", v)} error={errors.cables} />
+                {draft.cables === WIZARD_CABLES[2] && draft.tvs.length > 1 && (
+                  <SelectField id="wizard-runs" label="Number of cable runs" value={String(draft.runs)}
+                    onChange={value => updateField("runs", Number(value))}
+                    options={draft.tvs.map((_, i) => String(i + 1))} error={errors.runs} />
+                )}
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-semibold">Optional extras</h2>
+                  {WIZARD_EXTRAS.map((extra, index) => (
+                    <CheckboxField key={extra} id={`wizard-extra-${index}`} checked={draft.extras.includes(extra)}
+                      onChange={checked => setDraft(current => ({
+                        ...current, extras: checked ? [...current.extras, extra] : current.extras.filter(item => item !== extra),
+                      }))}>
+                      <strong>{extra}</strong> <span className="text-muted">· Price to confirm</span>
+                    </CheckboxField>
+                  ))}
+                </div>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <div className="max-w-48"><ZipField id="wizard-zip" label="ZIP code" required value={draft.address.zip}
+                  onChange={v => updateField("zip", v, "address")} error={errors.zip} /></div>
+                {textInput("address", "street", "Street address", { required: true, autoComplete: "address-line1" })}
+                {textInput("address", "apt", "Apt or unit", { optional: true, autoComplete: "address-line2" })}
+                <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+                  {textInput("address", "city", "City", { required: true, autoComplete: "address-level2" })}
+                  <TextField id="wizard-state" label="State" required value={draft.address.state} maxLength={2} autoComplete="address-level1"
+                    onChange={v => updateField("state", v.toUpperCase(), "address")} error={errors.state} />
+                </div>
+                <div id="wizard-date" tabIndex={-1} className="max-w-md">
+                  <h2 className="mb-2 text-sm font-semibold">Preferred date</h2>
+                  <MiniCalendar selectedDate={draft.date} minDate={nashvilleToday()} onChange={v => {
+                    if (v !== draft.date) { updateField("date", v); updateField("time", "") }
+                  }} />
+                </div>
+                {draft.date && <div id="wizard-time" tabIndex={-1}><TimeSlots selected={draft.time} onChange={v => updateField("time", v)} /></div>}
+              </>
+            )}
+            {reviewing && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {textInput("info", "firstName", "First name", { required: true, autoComplete: "given-name" })}
+                  {textInput("info", "lastName", "Last name", { required: true, autoComplete: "family-name" })}
+                  <PhoneField id="wizard-phone" label="Mobile phone" value={draft.info.phone} required error={errors.phone} onChange={v => updateField("phone", v, "info")} />
+                  <EmailField id="wizard-email" label="Email" value={draft.info.email} required error={errors.email} onChange={v => updateField("email", v, "info")} />
+                </div>
+                <SelectField id="wizard-referral" label="How did you hear about us?" optional
+                  value={draft.info.referral} onChange={v => updateField("referral", v, "info")} options={CHANNELS} />
+                <div className="rounded-xl border border-[#d9dde3] bg-[#f7f8fa] p-4">
+                  <h2 className="text-sm font-bold">Service address</h2>
+                  <p className="mt-1 text-sm text-body">{draft.address.street}{draft.address.apt ? `, ${draft.address.apt}` : ""}, {draft.address.city}, {draft.address.state} {draft.address.zip}</p>
+                  <button type="button" onClick={() => goTo(3)} className="mt-1 min-h-9 text-sm font-semibold text-brand-dark underline">Edit address or appointment</button>
+                </div>
+                <CheckboxField id="wizard-agreed" required checked={draft.info.agreed} error={errors.agreed}
+                  onChange={v => updateField("agreed", v, "info")}>
+                  I accept the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline">Terms &amp; Conditions</Link>, including the wall liability notice.
+                </CheckboxField>
+                <CheckboxField id="wizard-sms" checked={draft.info.smsConsent} onChange={v => updateField("smsConsent", v, "info")}>
+                  <strong>Optional.</strong> {SMS_CONSENT_TEXT} <Link href="/sms-terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline">SMS Terms</Link> and{" "}
+                  <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-semibold underline">Privacy Policy</Link>.
+                </CheckboxField>
+              </>
+            )}
+          </fieldset>
+          <div className="mt-5 space-y-3">
+            {Object.keys(errors).length > 0 && <ErrorSummary errors={errors} onJump={key => {
+              const target = document.getElementById(`wizard-${key}`) || (key === "time" ? document.getElementById("wizard-date") : null)
+              target?.focus()
+            }} />}
+            {errorMessage && <FormAlert tone="error">{errorMessage}</FormAlert>}
+          </div>
+          <div className="mt-6 hidden flex-wrap items-center gap-2.5 lg:flex">
+            {step > 0 && <button type="button" onClick={() => goTo(step - 1)} disabled={sending}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[#b6bbc3] px-4 font-semibold">
+              <ArrowLeft aria-hidden="true" size={16} /> Back
+            </button>}
+            <button type="submit" disabled={sending}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-bold text-white hover:bg-brand-dark disabled:opacity-70 sm:flex-none">
+              {submitLabel}
+              {!sending && <ArrowRight aria-hidden="true" size={16} />}
+            </button>
+          </div>
+        </form>
+        <aside className="lg:sticky lg:top-6"><SetupSummary draft={draft} estimate={estimate} /></aside>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#d9dde3] bg-white px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-3px_18px_rgba(0,0,0,.06)] lg:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 text-sm font-semibold text-body">
+            Starting at <strong aria-live="polite" className="text-brand-dark">{estimate.amount ? `$${estimate.amount}+` : "To confirm"}</strong>
+          </span>
+          <a href="#booking-estimate" className="inline-flex min-h-10 shrink-0 items-center gap-1 text-sm font-bold underline underline-offset-2">
+            View breakdown <ArrowDown aria-hidden="true" size={14} />
+          </a>
+        </div>
+        <div className="flex gap-2">
+          {step > 0 && <button type="button" onClick={() => goTo(step - 1)} disabled={sending}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#b6bbc3] px-3 font-semibold">
+            <ArrowLeft aria-hidden="true" size={15} /> Back
+          </button>}
+          <button form="booking-wizard-form" type="submit" disabled={sending}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-3 font-bold text-white hover:bg-brand-dark disabled:opacity-70">
+            {submitLabel} {!sending && <ArrowRight aria-hidden="true" size={15} />}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

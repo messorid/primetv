@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { validateCoupon } from "./coupons.js"
+import { CABLE_RUN_PRICE } from "./tvSizes.js"
 import { BLACK_FRIDAY_ON } from "./blackFriday.js"
 import {
   BRAND, emailDocument, heading, para, sectionTitle, details, panel, priceBox, buttons, fmtDate,
@@ -25,7 +26,7 @@ export const PROMO_PRICES = {
 
 // Per hidden cable run. The booking form shows the same figure (CABLE_RUN_PRICE
 // in BookingFormSection.jsx), so change both together.
-export const CABLE_RUN_PRICE = 70
+export { CABLE_RUN_PRICE }
 
 // A second trip for something that isn't our work is charged. Section 7 of the
 // Terms (app/terms/page.jsx) says the same, so change both together.
