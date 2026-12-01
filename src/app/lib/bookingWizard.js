@@ -3,8 +3,13 @@ import { isValidEmail, isValidName, isValidUSPhone, isValidZip, MESSAGES, valida
 import { CABLE_RUN_PRICE as BOOKING_CABLE_PRICE, priceHintForSize } from "./tvSizes.js"
 
 const sizes = [
-  ["small", "42″ and under", 42], ["medium", "43–55″", 55],
-  ["large", "56–70″", 70], ["oversize", "71″ and up", 71],
+  ["small", "42″ and under", 42],
+  ["medium", "43–55″", 55],
+  ["large", "56–69″", 69],
+  ["70-to-75", "70–75″", 75],
+  ["80-to-85", "80–85″", 85],
+  ["100", "100″", 100],
+  ["other", "Other size", 0],
   ["unsure", "Not sure", 0],
 ]
 export const WIZARD_MODELS = [

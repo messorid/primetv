@@ -31,6 +31,19 @@ test("a Frame TV keeps its model and measurements with no standard TV price", ()
   assert.ok(validateWizardStep(0, { ...draft, tvs: [{ ...frame, model: "" }] })["model-0"])
 })
 
+test("the booking keeps each selected TV size and quotes sizes without a fixed price", () => {
+  const tvs = [
+    { ...draft.tvs[0], size: "large" },
+    { ...draft.tvs[0], size: "70-to-75" },
+    { ...draft.tvs[0], size: "80-to-85", model: "frame" },
+    { ...draft.tvs[0], size: "100" },
+  ]
+  const bookingDraft = { ...draft, tvs, cables: "Keep wires visible", extras: [] }
+  assert.deepEqual(estimateBooking(bookingDraft), { amount: 150, cable: 0, confirm: true })
+  const { booking } = prepareWizardBooking(bookingDraft)
+  assert.deepEqual(booking.tvs.map(tv => tv.size), ["56–69″", "70–75″", "80–85″", "100″"])
+})
+
 test("the booking shape preserves choices and campaign tags with optional SMS off", () => {
   const { booking } = prepareWizardBooking(draft)
   assert.equal(booking.cableConcealment, 2)
