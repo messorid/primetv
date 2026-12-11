@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic"
 // GET  /api/sms/conversations              every conversation, newest first
 // GET  /api/sms/conversations?phone=+1…    one conversation, oldest first, with
 //                                          what's needed to reply or call
-//   &tests=1 includes texts logged in test mode (dry-run). Outside live mode
+//   &tests=1 includes texts logged in test and dry-run modes. Outside live mode
 //   they are always included, or what you just "sent" would vanish.
 // POST /api/sms/conversations { phone }    marks its incoming texts and missed
 //                                          calls as read
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic"
 
 import { neon } from "@neondatabase/serverless"
 import { isStaffRequest, unauthorized } from "@/lib/adminSession"
-import { ensureSmsTables, smsStatusFor, smsConsentBlocker, smsMode, recentOptOutNotice } from "@/app/lib/sms.js"
+import { ensureSmsTables, smsStatusFor, smsConsentBlocker, smsMode, smsProvider, recentOptOutNotice } from "@/app/lib/sms.js"
 import { toE164, sendingHours, customerPhoneOf, REPLY_NOTICE_DAYS } from "@/app/lib/smsRules.js"
 import { ensureCallTables, forwardNumber } from "@/app/lib/voice.js"
 
@@ -53,7 +53,7 @@ export async function GET(request) {
       const rows = await sql`
         SELECT * FROM sms_messages
         WHERE ((direction = 'in' AND from_phone = ${phone}) OR (direction <> 'in' AND to_phone = ${phone}))
-          AND (${tests}::boolean OR mode <> 'dry-run')
+          AND (${tests}::boolean OR mode = 'live')
         ORDER BY created_at ASC
       `
       const calls = await sql`SELECT * FROM calls WHERE customer_phone = ${phone} ORDER BY created_at ASC`
@@ -73,7 +73,7 @@ export async function GET(request) {
 
     const rows = await sql`
       SELECT id, direction, kind, body, created_at, sent_by, mode, status, error_message, media, read_at, to_phone, from_phone
-      FROM sms_messages WHERE (${tests}::boolean OR mode <> 'dry-run')
+      FROM sms_messages WHERE (${tests}::boolean OR mode = 'live')
       ORDER BY created_at DESC LIMIT 3000
     `
     const calls = await sql`
@@ -91,13 +91,15 @@ export async function GET(request) {
       let c = convs.get(phone)
       if (!c) {
         const p = people.get(phone)
-        c = { phone, name: p?.name || "", bookingId: p?.id || null, last: item, unread: 0, count: 0 }
+        c = { phone, name: p?.name || "", bookingId: p?.id || null, last: item, unread: 0, count: 0, texts: 0, calls: 0 }
         convs.set(phone, c)
       }
       c.count++
+      if (item.type === "sms") c.texts++
+      else c.calls++
       if (isUnread(item)) c.unread++
     }
-    return Response.json({ ok: true, mode: smsMode(), conversations: [...convs.values()] })
+    return Response.json({ ok: true, mode: smsMode(), provider: smsProvider(), conversations: [...convs.values()] })
   } catch (err) {
     console.error("sms conversations GET error", err)
     return Response.json({ ok: false, error: "Could not load the messages." }, { status: 500 })

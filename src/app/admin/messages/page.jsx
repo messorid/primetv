@@ -11,6 +11,7 @@ import { SMS_MODES, fmtWhen, useSmsSender, SenderPrompt } from "../SmsCompose"
 
 const POLL_MS = 20000
 const KIND_LABEL = { confirmation: "Booking confirmation", reminder: "Reminder", review: "Review request", reply: "Reply", inbound: "" }
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["texts", "Texts"], ["calls", "Calls"]]
 
 const fmtDur = s => (!s ? "" : s < 60 ? `${s}s` : `${Math.round(s / 60)} min`)
 // One line for a call, as the list and the conversation show it.
@@ -51,6 +52,9 @@ function Messages() {
   const [tests, setTests] = useState(false)
   const [list, setList] = useState(null)
   const [error, setError] = useState("")
+  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useState("all")
+  const [refreshThread, setRefreshThread] = useState(0)
 
   const loadList = useCallback(async () => {
     try {
@@ -62,6 +66,12 @@ function Messages() {
 
   const open = p => router.replace(p ? `/admin/messages?phone=${encodeURIComponent(p)}` : "/admin/messages", { scroll: false })
   const mode = list ? SMS_MODES[list.mode] : null
+  const searchTerm = search.trim().toLowerCase()
+  const searchDigits = /^[0-9+ ().-]+$/.test(searchTerm) ? searchTerm.replace(/\D/g, "") : ""
+  const conversations = (list?.conversations || []).filter(c => (
+    (filter === "all" || c[filter] > 0) &&
+    (!searchTerm || c.name.toLowerCase().includes(searchTerm) || (searchDigits && c.phone.includes(searchDigits)))
+  ))
   // After a conversation is marked read: clear its badge now, then reload so a
   // list request that was already on its way can't bring the old count back.
   const markedRead = useCallback(p => {
@@ -74,7 +84,7 @@ function Messages() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-gray-900">Messages</h1>
-          <p className="mt-0.5 text-sm text-gray-600">Texts and calls with customers on the PrimeTV number. Every reply and call is made by hand.</p>
+          <p className="mt-0.5 text-sm text-gray-600">Customer texts and calls recorded in the CRM.</p>
         </div>
         <div className="flex items-center gap-3">
           {list?.mode === "live" && (
@@ -83,23 +93,41 @@ function Messages() {
               Show test texts
             </label>
           )}
-          <button type="button" onClick={loadList} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">↻ Refresh</button>
+          <button type="button" onClick={() => { loadList(); setRefreshThread(n => n + 1) }} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">↻ Refresh</button>
         </div>
       </div>
 
-      {mode && <p role="status" className={`mb-3 rounded-xl border px-4 py-3 text-sm font-semibold ${mode.cls}`}>{mode.text}</p>}
+      {mode && <p role="status" className={`mb-3 rounded-xl border px-4 py-3 text-sm font-semibold ${mode.cls}`}>
+        {list.mode === "live" && list.provider ? `Live SMS via ${list.provider === "quo" ? "Quo" : "Twilio"}.` : mode.text}
+      </p>}
       {error && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       <div className="grid gap-4 md:grid-cols-[20rem_minmax(0,1fr)]">
         <nav aria-label="Conversations" className={phone ? "hidden md:block" : ""}>
+          <div className="mb-3 space-y-2">
+            <label className="sr-only" htmlFor="messages-search">Search conversations by name or number</label>
+            <input id="messages-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name or phone"
+              className="min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-300" />
+            <div className="flex flex-wrap gap-1.5" aria-label="Filter conversations">
+              {FILTERS.map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-semibold ${filter === value ? "bg-gray-900 text-white" : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {!list && !error && <p className="py-10 text-center text-gray-500">Loading…</p>}
           {list && list.conversations.length === 0 && (
             <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-4 py-10 text-center text-sm text-gray-600">
               No texts or calls yet.{list.mode === "live" && !tests && " Tick “Show test texts” to see the ones logged in test mode."}
             </p>
           )}
+          {list?.conversations.length > 0 && conversations.length === 0 && (
+            <p className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-sm text-gray-600">No conversations match these filters.</p>
+          )}
           <ul className="space-y-1.5">
-            {list?.conversations.map(c => {
+            {conversations.map(c => {
               const on = c.phone === phone
               return (
                 <li key={c.phone}>
@@ -130,7 +158,7 @@ function Messages() {
 
         <section aria-label="Conversation" className={phone ? "" : "hidden md:block"}>
           {phone
-            ? <Thread key={`${phone}|${tests}`} phone={phone} tests={tests} onBack={() => open("")} onRead={markedRead} onSent={loadList} />
+            ? <Thread key={`${phone}|${tests}`} phone={phone} tests={tests} refresh={refreshThread} onBack={() => open("")} onRead={markedRead} onSent={loadList} />
             : <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-4 py-16 text-center text-sm text-gray-600">Pick a conversation.</p>}
         </section>
       </div>
@@ -138,7 +166,7 @@ function Messages() {
   )
 }
 
-function Thread({ phone, tests, onBack, onRead, onSent }) {
+function Thread({ phone, tests, refresh, onBack, onRead, onSent }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState("")
   const box = useRef(null)
@@ -151,12 +179,12 @@ function Thread({ phone, tests, onBack, onRead, onSent }) {
       if (!json.ok) { setError(json.error || "Could not load this conversation."); return }
       setData(json); setError("")
       if ([...json.messages, ...json.calls].some(m => m.direction === "in" && !m.readAt && (m.type === "sms" || m.status === "missed"))) {
-        await fetch("/api/sms/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) }).catch(() => {})
-        onRead(phone)
+        const result = await fetch("/api/sms/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) }).catch(() => null)
+        if (result?.ok) onRead(phone)
       }
     } catch { setError("Could not reach the server.") }
   }, [phone, tests, onRead])
-  usePoll(load, [load])
+  usePoll(load, [load, refresh])
 
   // Scroll the conversation (not the page) to the newest text when one
   // arrives, not on every refresh.
@@ -247,7 +275,7 @@ function CallButton({ phone, bookingId, sender, saveSender, onPlaced }) {
 
 function Bubble({ m }) {
   const mine = m.direction !== "in"
-  const test = m.mode === "dry-run"
+  const test = m.mode === "dry-run" || m.mode === "test"
   const failed = m.status === "failed" || m.status === "undelivered"
   return (
     <li className={`max-w-[85%] ${mine ? "self-end text-right" : "self-start"}`}>
@@ -289,7 +317,7 @@ function Composer({ data, phone, sender, saveSender, onSent }) {
         body: JSON.stringify({ kind: "reply", phone, bookingId: data.booking?.id || null, body: final, sentBy: sender }),
       }).then(r => r.json())
       if (json.ok) { setText(""); onSent() } else setErr(json.error || "Not sent.")
-    } catch { setErr("No connection. Nothing was sent.") } finally { setBusy(false) }
+    } catch { setErr("Connection interrupted. Check the conversation before trying again.") } finally { setBusy(false) }
   }
 
   if (!data.consent.allowed) {

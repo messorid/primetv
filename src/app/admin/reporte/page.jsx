@@ -1,239 +1,205 @@
 "use client"
-import { useState, useEffect, useMemo } from "react"
 
-const PERIODS = ["Today", "This Week", "This Month", "This Year", "All Time"]
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { REPORT_PERIODS, bookingSource, bookingWeekday, monthLabel, monthlyReports, reportRange, summarizeReport } from "@/app/lib/reporting.js"
+import { nashvilleDate } from "@/app/lib/smsRules.js"
 
-// New bookings store a bare number ("65") from the searchable size picker —
-// append the inch mark for display. Bookings made before that picker existed
-// stored a full range label ("60" – 70"") which already reads fine as-is;
-// appending another quote to those produced a stray double-quote.
-function sizeLabel(size) {
-  const s = String(size)
-  return /^\d+$/.test(s) ? `${s}"` : s
+const EMPTY = { bookings: [], leads: [], messages: [], calls: [], clicks: [] }
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const STATUS = { pending: "Pending", confirmed: "Confirmed", completed: "Completed", cancelled: "Cancelled" }
+const NUMBER = new Intl.NumberFormat("en-US")
+const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+const INPUT = "mt-1 block w-full min-h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-300"
+
+function sizeLabel(value) {
+  const size = String(value)
+  return /^\d+$/.test(size) ? `${size}\"` : size
 }
 
-// Promo labels read like "2 TVs up to 55"" or "1 TV up to 55" + 1 TV up to 70"" —
-// sum every "<n> TV(s)" match so the count stays correct even if promos change.
-function countFromPromoLabel(label) {
-  if (!label) return 0
-  const matches = [...label.matchAll(/(\d+)\s*TVs?/gi)]
-  if (matches.length === 0) return 2 // fallback: today's promos are all 2-TV bundles
-  return matches.reduce((sum, m) => sum + parseInt(m[1]), 0)
+function addCount(counts, label, count = 1) {
+  counts.set(label, (counts.get(label) || 0) + count)
 }
 
-function periodStart(period) {
-  const now = new Date()
-  if (period === "Today") return new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  if (period === "This Week") {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    d.setDate(d.getDate() - d.getDay())
-    return d
+function ranked(counts) {
+  return Array.from(counts, ([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+function bookingBreakdown(bookings) {
+  const sizes = new Map(), walls = new Map(), sources = new Map(), statuses = new Map()
+  const weekdays = WEEKDAYS.map(label => ({ label, count: 0 }))
+  let tvCount = 0, unknownTvCount = 0
+
+  for (const booking of bookings) {
+    const tvs = Array.isArray(booking.tvs) ? booking.tvs : []
+    addCount(sources, bookingSource(booking))
+    addCount(statuses, Object.hasOwn(STATUS, booking.status) ? STATUS[booking.status] : "Other")
+    weekdays[bookingWeekday(booking.booked_on)].count++
+
+    for (const tv of tvs) {
+      if (tv?.size) addCount(sizes, sizeLabel(tv.size))
+      if (tv?.wallType) addCount(walls, tv.wallType)
+    }
+    if (booking.promo) addCount(sizes, booking.promo)
+    if (booking.custom_quote && booking.custom_mode === "sized" && booking.custom_tv_size) {
+      const qty = Number(booking.custom_tv_qty) || 1
+      addCount(sizes, sizeLabel(booking.custom_tv_size), qty)
+      tvCount += qty
+    } else if (booking.custom_quote || booking.more_tvs || booking.booking_mode === "bundle") {
+      unknownTvCount++
+    } else if (booking.promo) {
+      const qty = Array.from(String(booking.promo).matchAll(/(\d+)\s*TVs?/gi)).reduce((sum, match) => sum + Number(match[1]), 0)
+      if (qty) tvCount += qty
+      else unknownTvCount++
+    } else {
+      tvCount += tvs.length
+    }
   }
-  if (period === "This Month") return new Date(now.getFullYear(), now.getMonth(), 1)
-  if (period === "This Year")  return new Date(now.getFullYear(), 0, 1)
-  return new Date(0)
+
+  return { sizes: ranked(sizes).slice(0, 12), walls: ranked(walls), sources: ranked(sources), statuses: ranked(statuses), weekdays, tvCount, unknownTvCount }
 }
 
 export default function ReportePage() {
-  const [bookings,   setBookings]   = useState([])
-  const [loading,    setLoading]    = useState(true)
-  const [period,     setPeriod]     = useState("This Year")
-  const [customFrom, setCustomFrom] = useState("")
-  const [customTo,   setCustomTo]   = useState("")
+  const [data, setData] = useState(null)
+  const [error, setError] = useState("")
+  const [refresh, setRefresh] = useState(0)
+  const [selection, setSelection] = useState({ period: "This Month", month: "", from: "", to: "" })
+  const today = nashvilleDate()
+  const range = useMemo(() => reportRange({ ...selection, today }), [selection, today])
+  const invalidRange = Boolean(range.from && range.to && range.from > range.to)
+  const year = (selection.month || selection.to || selection.from || today).slice(0, 4)
+  const report = useMemo(() => summarizeReport(data || EMPTY, range), [data, range])
+  const monthly = useMemo(() => monthlyReports(data || EMPTY, year), [data, year])
+  const breakdown = useMemo(() => bookingBreakdown(report.booked), [report.booked])
 
-  useEffect(() => { load() }, [])
-
-  async function load() {
-    setLoading(true)
-    const res  = await fetch("/api/bookings")
-    const data = await res.json()
-    if (data.ok) setBookings(data.bookings)
-    setLoading(false)
-  }
-
-  const usingCustomRange = Boolean(customFrom || customTo)
-
-  const range = useMemo(() => {
-    if (usingCustomRange) {
-      const start = customFrom ? new Date(customFrom + "T00:00:00") : new Date(0)
-      const end   = customTo   ? new Date(customTo   + "T23:59:59") : new Date(8640000000000000)
-      return { start, end }
+  useEffect(() => {
+    const abort = new AbortController()
+    async function load() {
+      try {
+        const response = await fetch("/api/reports", { signal: abort.signal })
+        const result = await response.json()
+        if (!response.ok || !result.ok) throw new Error(result.error || "Could not load the report.")
+        setData(result)
+        setError("")
+      } catch (err) {
+        if (!abort.signal.aborted) setError(err.message || "Could not load the report.")
+      }
     }
-    return { start: periodStart(period), end: new Date(8640000000000000) }
-  }, [period, customFrom, customTo, usingCustomRange])
+    load()
+    return () => abort.abort()
+  }, [refresh])
 
-  function selectPeriod(p) {
-    setPeriod(p); setCustomFrom(""); setCustomTo("")
+  function selectMonth(month) {
+    setSelection({ period: "This Month", month, from: "", to: "" })
   }
 
-  const filtered = useMemo(() => bookings.filter(b => {
-    const d = new Date(b.createdAt)
-    return d >= range.start && d <= range.end
-  }), [bookings, range])
-
-  const rangeLabel = usingCustomRange
-    ? `${customFrom || "…"} → ${customTo || "…"}`
-    : period
-
-  // ── TV size distribution ─────────────────────────────────────────────────
-  const tvSizeCounts = useMemo(() => {
-    const map = {}
-    filtered.forEach(b => {
-      ;(b.tvs || []).forEach(tv => {
-        if (!tv.size) return
-        const key = sizeLabel(tv.size)
-        map[key] = (map[key] || 0) + 1
-      })
-      if (b.customQuote && b.customMode === "sized" && b.customTvSize) {
-        const key = sizeLabel(b.customTvSize)
-        map[key] = (map[key] || 0) + (parseInt(b.customTvQty) || 1)
-      }
-      // Promo packages don't have an exact per-TV size (just a "up to" cap),
-      // so count the package itself rather than guessing a size bucket.
-      if (b.selectedPromo) {
-        const key = `📦 ${b.selectedPromo}`
-        map[key] = (map[key] || 0) + 1
-      }
-    })
-    return Object.entries(map)
-      .map(([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 12)
-  }, [filtered])
-
-  // ── Busiest day of week (by request date, calendar order) ───────────────
-  const dayOfWeekCounts = useMemo(() => {
-    const counts = DOW.map(label => ({ label, value: 0 }))
-    filtered.forEach(b => {
-      const d = new Date(b.createdAt)
-      if (isNaN(d)) return
-      counts[d.getDay()].value += 1
-    })
-    return counts
-  }, [filtered])
-
-  // ── Wall type breakdown ──────────────────────────────────────────────────
-  const wallTypeCounts = useMemo(() => {
-    const map = {}
-    filtered.forEach(b => {
-      ;(b.tvs || []).forEach(tv => {
-        if (!tv.wallType) return
-        map[tv.wallType] = (map[tv.wallType] || 0) + 1
-      })
-    })
-    return Object.entries(map)
-      .map(([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value)
-  }, [filtered])
-
-  // Standard TVs + promo packages (2 TVs each, parsed from the promo label) +
-  // sized custom quotes all have a known count. Bundle / 3+ TV jobs are free-text
-  // ("comboDetails" / "moreTvsComment") with no reliable count — tallied
-  // separately instead of guessed, so the total never fabricates a number.
-  const { totalTvs, uncountedJobs } = useMemo(() => {
-    let tvs = 0, uncounted = 0
-    filtered.forEach(b => {
-      if (b.customQuote && b.customMode === "sized") {
-        tvs += parseInt(b.customTvQty) || 1
-      } else if (b.customQuote) {
-        // comment-only custom quote — no TV count on file
-        uncounted += 1
-      } else if (b.selectedPromo) {
-        tvs += countFromPromoLabel(b.selectedPromo)
-      } else if (b.moreTvs || b.bookingMode === "bundle") {
-        uncounted += 1
-      } else {
-        tvs += (b.tvs || []).length
-      }
-    })
-    return { totalTvs: tvs, uncountedJobs: uncounted }
-  }, [filtered])
-
-  const topSize = tvSizeCounts[0]?.label ?? "—"
-  const topDay  = useMemo(() => {
-    const best = dayOfWeekCounts.reduce((m, d) => d.value > m.value ? d : m, { label: "—", value: 0 })
-    return best.value > 0 ? best.label : "—"
-  }, [dayOfWeekCounts])
+  const { total } = report
+  const custom = selection.month || selection.from || selection.to
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex flex-col gap-4 mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-extrabold text-gray-900">Reporte</h1>
-            <p className="text-sm text-gray-600 mt-0.5">TV sizes, busiest days & job composition</p>
-          </div>
-          <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm self-start sm:self-auto overflow-x-auto max-w-full">
-            {PERIODS.map(p => (
-              <button key={p} onClick={() => selectPeriod(p)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap flex-none ${
-                  !usingCustomRange && period === p ? "bg-[#E50914] text-white" : "text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-gray-900">Reporte</h1>
+          <p className="mt-1 text-sm text-gray-600">Bookings, revenue, and customer activity · Nashville time</p>
         </div>
+        <button type="button" onClick={() => setRefresh(n => n + 1)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Refresh</button>
+      </div>
 
-        <div className="flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
-          <div>
-            <label htmlFor="report-from" className="text-[10px] font-bold uppercase tracking-wide text-gray-600">From</label>
-            <input id="report-from" type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-              className="mt-1 block rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-300" />
-          </div>
-          <div>
-            <label htmlFor="report-to" className="text-[10px] font-bold uppercase tracking-wide text-gray-600">To</label>
-            <input id="report-to" type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-              className="mt-1 block rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-300" />
-          </div>
-          {usingCustomRange && (
-            <button onClick={() => { setCustomFrom(""); setCustomTo("") }}
-              className="text-xs text-gray-600 hover:text-red-700 border border-gray-200 rounded-lg px-2.5 py-1.5 hover:bg-red-50 transition">
-              Clear range ×
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap gap-2" aria-label="Report period">
+          {REPORT_PERIODS.map(period => (
+            <button key={period} type="button" aria-pressed={!custom && selection.period === period}
+              onClick={() => setSelection({ period, month: "", from: "", to: "" })}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${!custom && selection.period === period ? "bg-[#E50914] text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>
+              {period}
             </button>
-          )}
+          ))}
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 sm:max-w-2xl">
+          <label className="text-xs font-semibold text-gray-700">Choose a month
+            <input type="month" value={selection.month} onChange={e => selectMonth(e.target.value)} className={INPUT} />
+          </label>
+          <label className="text-xs font-semibold text-gray-700">Custom start
+            <input type="date" value={selection.from} onChange={e => setSelection({ ...selection, month: "", from: e.target.value })} className={INPUT} />
+          </label>
+          <label className="text-xs font-semibold text-gray-700">Custom end
+            <input type="date" value={selection.to} onChange={e => setSelection({ ...selection, month: "", to: e.target.value })} className={INPUT} />
+          </label>
         </div>
       </div>
 
-      {loading ? (
-        <p className="text-center py-20 text-gray-600">Loading…</p>
-      ) : (
-        <>
-          {/* Stat cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
-            <StatCard label="Bookings"        value={filtered.length} bg="bg-blue-50"   color="text-blue-700" />
-            <StatCard label="TVs Mounted"     value={totalTvs}        bg="bg-orange-50" color="text-orange-600"
-              hint={uncountedJobs > 0 ? `+${uncountedJobs} bundle/3+ TV job${uncountedJobs !== 1 ? "s" : ""} not counted` : undefined} />
-            <StatCard label="Top TV Size"     value={topSize}         bg="bg-red-50"    color="text-brand-dark" />
-            <StatCard label="Busiest Day"     value={topDay}          bg="bg-purple-50" color="text-purple-700" />
-          </div>
+      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {!data && !error && <p role="status" className="py-14 text-center text-sm text-gray-600">Loading report…</p>}
+      {invalidRange && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Choose an end date on or after the start date.</p>}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <RankedBarChart
-              title="TV Sizes"
-              subtitle={`Most-mounted sizes & promo packages — ${rangeLabel}`}
-              data={tvSizeCounts}
-              hue="#E50914"
-              emptyText="No TV size data for this period yet."
-            />
-            <RankedBarChart
-              title="Busiest Day"
-              subtitle={`Bookings by day of the week — ${rangeLabel}`}
-              data={dayOfWeekCounts}
-              hue="#7c3aed"
-              sorted={false}
-              emptyText="No bookings for this period yet."
-            />
-            <RankedBarChart
-              title="Wall Types"
-              subtitle={`Installation surfaces — ${rangeLabel}`}
-              data={wallTypeCounts}
-              hue="#ea580c"
-              emptyText="No wall type data for this period yet."
-            />
+      {data && !invalidRange && (
+        <>
+          <section aria-label="Selected period" className="space-y-3">
+            <h2 className="text-lg font-bold text-gray-900">{range.label}</h2>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="Bookings received" value={NUMBER.format(total.booked)} />
+              <Stat label="Jobs completed" value={NUMBER.format(total.completed)} />
+              <Stat label="Recorded revenue" value={DOLLARS.format(total.revenue)} />
+              <Stat label="Job profit" value={DOLLARS.format(total.jobProfit)} hint="Before general expenses" />
+              <Stat label="Website quote requests" value={NUMBER.format(total.leads)} />
+              <Stat label="Incoming SMS" value={NUMBER.format(total.textIn)} />
+              <Stat label="Outgoing SMS" value={NUMBER.format(total.textOut)} hint={`${total.delivered} delivered · ${total.failed} failed`} />
+              <Stat label="Incoming calls logged" value={NUMBER.format(total.incomingCalls)} hint={`${total.answeredCalls} answered · ${total.missedCalls} missed`} />
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <div className="border-b border-gray-200 px-5 py-4">
+              <h2 className="font-bold text-gray-900">Monthly activity · {year}</h2>
+              <p className="mt-1 text-xs text-gray-600">Select a month to open its report. Revenue and profit follow the job completion date.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] whitespace-nowrap text-sm tabular-nums">
+                <thead className="bg-gray-50 text-xs font-semibold text-gray-600">
+                  <tr>
+                    <th scope="col" className="px-5 py-3 text-left">Month</th>
+                    {["Bookings", "Completed", "Revenue", "Job profit", "Quotes", "SMS in", "SMS out", "Calls logged"].map(label => <th scope="col" className="px-3 py-3 text-right" key={label}>{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {monthly.map(row => (
+                    <tr key={row.month} className={selection.month === row.month ? "bg-red-50" : "hover:bg-gray-50"}>
+                      <th scope="row" className="px-5 py-2 text-left">
+                        <button type="button" onClick={() => selectMonth(row.month)} className="py-1.5 text-left font-semibold text-brand-dark underline-offset-4 hover:underline">{monthLabel(row.month)}</button>
+                      </th>
+                      {[row.booked, row.completed, row.revenue, row.jobProfit, row.leads, row.textIn, row.textOut, row.incomingCalls].map((value, index) => (
+                        <td key={index} className="px-3 py-2 text-right text-gray-700">{index === 2 || index === 3 ? DOLLARS.format(value) : NUMBER.format(value)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <RankedChart title="Booking sources" detail="Website campaign tags and customer-reported referrals." data={breakdown.sources} />
+            <RankedChart title="Booking status" detail="Current status of bookings received during the selected period." data={breakdown.statuses} />
+
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-bold text-gray-900">Outgoing SMS by type</h2>
+                <Link href="/admin/messages" className="text-sm font-semibold text-brand-dark underline">Open Messages</Link>
+              </div>
+              <p className="mt-1 text-xs text-gray-600">Live send attempts, including delivery failures.</p>
+              <Breakdown rows={[["Booking confirmations", total.confirmations], ["Appointment reminders", total.reminders], ["Review requests", total.reviews], ["Replies", total.replies]]} />
+            </section>
+
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <h2 className="font-bold text-gray-900">Phone activity</h2>
+              <p className="mt-1 text-xs text-gray-600">Registered calls come from the CRM call log. Quo voice calls are currently in Quo.</p>
+              <Breakdown rows={[["Answered calls logged", total.answeredCalls], ["Missed calls logged", total.missedCalls], ["Tracked website call-button clicks", total.callClicks]]} />
+            </section>
+
+            <RankedChart title="TV sizes and packages" detail={`${NUMBER.format(breakdown.tvCount)} TVs with quantities recorded${breakdown.unknownTvCount ? ` · ${breakdown.unknownTvCount} jobs without a recorded TV count` : ""}`} data={breakdown.sizes} />
+            <RankedChart title="Bookings by weekday" detail="Based on the day each booking was received." data={report.booked.length ? breakdown.weekdays : []} />
+            <RankedChart title="Wall types" detail="Surfaces recorded on the booking." data={breakdown.walls} />
           </div>
         </>
       )}
@@ -241,43 +207,50 @@ export default function ReportePage() {
   )
 }
 
-function StatCard({ label, value, bg, color, hint }) {
+function Stat({ label, value, hint }) {
   return (
-    <div className={`${bg} rounded-2xl border border-gray-200 p-4 shadow-sm h-full`}>
-      <p className="text-xs text-gray-600 font-medium">{label}</p>
-      <p className={`font-extrabold mt-1 text-xl sm:text-2xl break-words leading-tight ${color || "text-gray-900"}`}>{value}</p>
-      {hint && <p className="text-[10px] text-gray-600 mt-1 leading-tight">{hint}</p>}
+    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <p className="text-xs font-semibold text-gray-600">{label}</p>
+      <p className="mt-1 break-words text-xl font-extrabold text-gray-900 tabular-nums sm:text-2xl">{value}</p>
+      {hint && <p className="mt-1 text-xs text-gray-600">{hint}</p>}
     </div>
   )
 }
 
-function RankedBarChart({ title, subtitle, data, hue, sorted = true, emptyText }) {
-  const rows = sorted ? [...data].sort((a, b) => b.value - a.value) : data
-  const max  = Math.max(1, ...rows.map(d => d.value))
+function Breakdown({ rows }) {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-      <h2 className="font-bold text-gray-800">{title}</h2>
-      {subtitle && <p className="text-xs text-gray-600 mt-0.5">{subtitle}</p>}
-      {rows.length === 0 ? (
-        <p className="text-center py-8 text-gray-600 text-sm">{emptyText}</p>
-      ) : (
-        <div className="space-y-2.5 mt-4">
-          {rows.map(d => (
-            <div key={d.label}>
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-gray-700">{d.label}</span>
-                <span className="text-gray-600 font-medium tabular-nums">{d.value}</span>
-              </div>
-              <div className="h-3 rounded-md bg-gray-100 overflow-hidden" title={`${d.label}: ${d.value}`}>
-                <div
-                  className="h-full rounded-r-md transition-all duration-300"
-                  style={{ width: `${(d.value / max) * 100}%`, backgroundColor: hue }}
-                />
-              </div>
-            </div>
-          ))}
+    <dl className="mt-3 divide-y divide-gray-100 text-sm">
+      {rows.map(([label, count]) => (
+        <div key={label} className="flex justify-between gap-3 py-2.5">
+          <dt className="text-gray-700">{label}</dt>
+          <dd className="font-semibold tabular-nums text-gray-900">{NUMBER.format(count)}</dd>
         </div>
-      )}
-    </div>
+      ))}
+    </dl>
+  )
+}
+
+function RankedChart({ title, detail, data }) {
+  const max = Math.max(1, ...data.map(row => row.count))
+  return (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="font-bold text-gray-900">{title}</h2>
+      <p className="mt-1 text-xs text-gray-600">{detail}</p>
+      {data.length ? (
+        <ul className="mt-4 space-y-3">
+          {data.map(({ label, count }) => (
+            <li key={label}>
+              <div className="mb-1 flex justify-between gap-3 text-sm">
+                <span className="break-words font-medium text-gray-700">{label}</span>
+                <span className="tabular-nums text-gray-800">{NUMBER.format(count)}</span>
+              </div>
+              <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-gray-100">
+                <div className="h-full rounded-full bg-[#E50914]" style={{ width: `${100 * count / max}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-5 text-sm text-gray-600">No recorded activity for this period.</p>}
+    </section>
   )
 }
