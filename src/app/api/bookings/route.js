@@ -191,7 +191,6 @@ export async function POST(request) {
     }
     const [row] = rows
     const booking = toBooking(row)
-    scheduleQuoBooking(sql, bookingId, booking, v.reminderSmsChoice === "phone" && confirmationConsent)
 
     // The customer always hears about it, with exactly what the public form
     // would have sent plus the agreed total. buildClientEmail never reads
@@ -228,6 +227,11 @@ export async function POST(request) {
     } catch (mailErr) {
       console.error("admin booking confirmation email failed", mailErr)
     }
+
+    scheduleQuoBooking(sql, bookingId, booking, {
+      confirmationOptIn: v.reminderSmsChoice === "phone" && confirmationConsent,
+      clientEmailSent: clientNotified,
+    })
 
     runAfterResponse(() => notifyWhatsApp(bookingAlert({
       ...booking, info: { firstName: booking.firstName, lastName: booking.lastName, phone: booking.phone },

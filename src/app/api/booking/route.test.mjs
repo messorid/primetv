@@ -322,25 +322,31 @@ test("the owner gets a WhatsApp about every booking, after the response", async 
 
 test("public reservations sync Quo contacts and text only after the current booking opt-in", async t => {
   failInsert = false
+  failClientEmail = true
   const settings = {
     SMS_PROVIDER: "quo", SMS_MODE: "live", QUO_API_KEY: "test", QUO_PHONE_NUMBER_ID: "PNtest", QUO_WEBHOOK_KEY: "whsec_dGVzdA==",
   }
   const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]))
   Object.assign(process.env, settings)
   const requests = []
+  const confirmations = []
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const path = new URL(url).pathname
     requests.push(path)
     if (path === "/contacts/search") return Response.json({ data: [{ id: "existing" }] })
     assert.equal(path, "/messages")
-    assert.match(JSON.parse(options.body).content, /we received your booking/)
+    confirmations.push(JSON.parse(options.body).content)
     return Response.json({ data: { id: "ACtest", status: "accepted" } }, { status: 202 })
   })
   try {
-    for (const version of [undefined, SMS_CONSENT_VERSION]) {
+    for (const [email, version] of [
+      ["good@example.com", undefined],
+      ["good@example.com", SMS_CONSENT_VERSION],
+      ["bad-address@@invalid", SMS_CONSENT_VERSION],
+    ]) {
       deferred.length = 0
       confirmationAllowed = false
-      const body = payload("good@example.com")
+      const body = payload(email)
       body.info.smsConsent = true
       body.smsConsentVersion = version
       const res = await POST(new Request("https://x/api/booking", {
@@ -349,7 +355,10 @@ test("public reservations sync Quo contacts and text only after the current book
       assert.equal((await res.json()).saved, true)
       await Promise.all(deferred.map(task => task()))
     }
-    assert.deepEqual(requests, ["/contacts/search", "/contacts/search", "/messages"])
+    assert.deepEqual(requests, ["/contacts/search", "/contacts/search", "/messages", "/contacts/search", "/messages"])
+    assert.match(confirmations[0], /we received your booking.*Check your email for details\. Reply with any changes\./)
+    assert.match(confirmations[1], /we received your booking.*Reply with any changes\./)
+    assert.doesNotMatch(confirmations[1], /Check your email/)
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key]

@@ -110,11 +110,12 @@ export function buildReminder({ firstName, date, timePref, service = "TV mountin
   ])
 }
 
-export function buildBookingConfirmation({ firstName, date, timePref }) {
+export function buildBookingConfirmation({ firstName, date, timePref, clientEmailSent }) {
   const day = Number.isFinite(Date.parse(date)) ? shortDate(date) : ""
   const window = day && arrivalWindow(timePref)
   const schedule = day ? ` for ${day}${window ? `, ${window} CT` : ""}` : ""
-  const text = name => `${SMS_PREFIX} Hi${name ? ` ${name}` : ""}, we received your booking${schedule}. Questions? Reply here. ${SMS_SUFFIX}`
+  const email = clientEmailSent ? " Check your email for details." : ""
+  const text = name => `${SMS_PREFIX} Hi${name ? ` ${name}` : ""}, we received your booking${schedule}.${email} Reply with any changes. ${SMS_SUFFIX}`
   return firstThatFits([text(smsFirstName(firstName)), text("")])
 }
 

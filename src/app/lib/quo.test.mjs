@@ -77,9 +77,12 @@ test("signature verification authenticates the raw bytes and rejects stale event
   assert.equal(validQuoSignature(raw, headers, now + 301_000), false)
 })
 
-test("booking confirmations include the date, Nashville time and opt-out in one SMS", () => {
-  const body = buildBookingConfirmation({ firstName: "Ana", date: "2026-12-12", timePref: "2:00 PM" })
-  assert.match(body, /^PrimeTV: Hi Ana,.*Dec 12, 2-2:30 PM CT\./)
-  assert.match(body, /Reply STOP to opt out\.$/)
+test("booking confirmations fit the appointment, email and changes in one SMS", () => {
+  const body = buildBookingConfirmation({ firstName: "Ana", date: "2026-12-12", timePref: "2:00 PM", clientEmailSent: true })
+  assert.equal(body, "PrimeTV: Hi Ana, we received your booking for Dec 12, 2-2:30 PM CT. Check your email for details. Reply with any changes. Reply STOP to opt out.")
   assert.equal(segments(body).parts, 1)
+
+  const long = buildBookingConfirmation({ firstName: "MaximillianTest", date: "2026-09-30", timePref: "11:45 AM", clientEmailSent: true })
+  assert.match(long, /Sep 30, 11:45 AM-12:15 PM CT\. Check your email for details\. Reply with any changes\. Reply STOP to opt out\.$/)
+  assert.equal(segments(long).parts, 1)
 })

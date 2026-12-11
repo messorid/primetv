@@ -4,12 +4,12 @@ import { ensureSmsTables, logSmsResult, phoneConsentLiveEnabled, sendSms, smsMod
 import { BOOKING_PHONE_CONSENT_VERSION, SMS_CONSENT_VERSION } from "./smsConfig.js"
 import { buildBookingConfirmation, toE164 } from "./smsRules.js"
 
-export function scheduleQuoBooking(sql, bookingId, contact, confirmationOptIn) {
+export function scheduleQuoBooking(sql, bookingId, contact, { confirmationOptIn, clientEmailSent }) {
   if (!bookingId || !quoContactsEnabled()) return
   runAfterResponse(async () => {
     const results = await Promise.allSettled([
       syncQuoContact(contact),
-      confirmationOptIn && smsProvider() === "quo" ? sendConfirmation(sql, bookingId) : null,
+      confirmationOptIn && smsProvider() === "quo" ? sendConfirmation(sql, bookingId, clientEmailSent) : null,
     ])
     const operations = ["contact sync", "booking confirmation"]
     for (const [index, result] of results.entries()) {
@@ -20,7 +20,7 @@ export function scheduleQuoBooking(sql, bookingId, contact, confirmationOptIn) {
   })
 }
 
-async function sendConfirmation(sql, bookingId) {
+async function sendConfirmation(sql, bookingId, clientEmailSent) {
   await ensureSmsTables(sql)
   const [booking] = await sql`
     SELECT first_name, phone, date, time_pref FROM bookings
@@ -31,7 +31,7 @@ async function sendConfirmation(sql, bookingId) {
 
   const mode = smsMode()
   const sentBy = "Booking confirmation"
-  const body = buildBookingConfirmation({ firstName: booking.first_name, date: booking.date, timePref: booking.time_pref })
+  const body = buildBookingConfirmation({ firstName: booking.first_name, date: booking.date, timePref: booking.time_pref, clientEmailSent })
   const [claim] = await sql`
     INSERT INTO sms_messages (booking_id, kind, to_phone, body, sent_by, mode, status, status_at)
     SELECT b.id, 'confirmation', ${to}, ${body}, ${sentBy}, ${mode}, 'sending', NOW()

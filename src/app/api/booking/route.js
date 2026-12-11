@@ -205,8 +205,6 @@ export async function POST(request) {
       }
     }
 
-    if (bookingId) scheduleQuoBooking(neon(process.env.DATABASE_URL), bookingId, info, info.smsConsent === true && confirmationConsent)
-
     // ── WhatsApp to the owner ──────────────────────────────────────────────────
     // After the response, so a slow Meta API never holds up the customer.
     // Staff marked to hear about bookings get the same alert and email.
@@ -246,6 +244,12 @@ export async function POST(request) {
       attachments: clientEmail.attachments,
       html: clientEmail.html,
     })
+    if (bookingId) {
+      scheduleQuoBooking(neon(process.env.DATABASE_URL), bookingId, info, {
+        confirmationOptIn: info.smsConsent === true && confirmationConsent,
+        clientEmailSent,
+      })
+    }
 
     // A booking that never reached the database used to disappear silently while
     // the customer still got a confirmation. Now it always alerts the business.
