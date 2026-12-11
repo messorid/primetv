@@ -11,7 +11,7 @@ import {
   CheckboxField, ErrorSummary, StepHeading, PrimaryButton, SecondaryButton, focusField,
 } from "./forms/FormKit"
 import { isValidUSPhone, isValidEmail, isValidName, isValidZip, validate, MESSAGES } from "../lib/formValidation"
-import { SMS_CONSENT_TEXT } from "../lib/smsConfig"
+import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../lib/smsConfig"
 import { BOOKING_DONE_EVENT } from "./HideAfterBooking"
 import Image from "next/image"
 import { BLACK_FRIDAY_ON, BF_PROMOS, BF_PROMO_TERMS_LINE, BF_CODE_LINE, bfPromoById } from "../lib/blackFriday"
@@ -280,6 +280,7 @@ export default function BookingFormSection() {
           timePreference,
           address,
           info,
+          smsConsentVersion: SMS_CONSENT_VERSION,
           campaign: readBookingCampaign(),
         }),
       })

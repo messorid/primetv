@@ -41,7 +41,7 @@ export default function ReviewSmsDialog({ bookingId, name, onClose, onSent }) {
           done.message?.mode === "dry-run" ? SMS_MODES["dry-run"].cls : SMS_MODES.live.cls}`}>
           {done.message?.mode === "dry-run"
             ? "Test logged. Nothing was sent to the customer."
-            : "✓ Sent to Twilio. The delivery status appears here the next time you open this."}
+            : `✓ Submitted to ${done.message?.provider === "quo" ? "Quo" : "Twilio"}. Reopen this dialog to check delivery.`}
         </p>
         {closeBtn}
       </Dialog>

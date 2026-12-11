@@ -13,7 +13,7 @@ import {
   WIZARD_CABLES, WIZARD_EXTRAS, WIZARD_MAX_TVS, WIZARD_MODELS, WIZARD_SIZES, WIZARD_WALLS,
   estimateBooking, nashvilleToday, validateWizardStep, wizardCableOption, wizardCableRunLimit, wizardMounts,
 } from "@/app/lib/bookingWizard"
-import { SMS_CONSENT_TEXT } from "@/app/lib/smsConfig"
+import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "@/app/lib/smsConfig"
 import { PHONE_HREF } from "@/app/lib/tvModels"
 
 const STEPS = [
@@ -247,7 +247,7 @@ export default function BookingWizard({ preview = true }) {
     setSending(true)
     setErrorMessage("")
     try {
-      const submission = { ...draft, campaign: readBookingCampaign() }
+      const submission = { ...draft, campaign: readBookingCampaign(), smsConsentVersion: SMS_CONSENT_VERSION }
       const res = await fetch(preview ? "/api/booking/preview" : "/api/booking", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(preview ? submission : { wizardDraft: submission }),

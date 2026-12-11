@@ -1,6 +1,8 @@
 # Registro A2P 10DLC — PrimeTV (Sole Proprietor)
 
 Texto listo para pegar en Twilio (Console → Messaging → Regulatory Compliance).
+
+Este documento conserva los ejemplos de la campaña de Twilio. El formulario actual también puede solicitar permiso para confirmaciones de reserva. Para activar el nuevo número y registrar esos mensajes, consulta [la configuración de Quo](quo-crm.md).
 Los valores van en **inglés**, tal cual. Lo que está entre `[corchetes]` lo
 completa la persona que registra.
 

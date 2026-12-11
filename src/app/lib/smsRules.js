@@ -110,6 +110,14 @@ export function buildReminder({ firstName, date, timePref, service = "TV mountin
   ])
 }
 
+export function buildBookingConfirmation({ firstName, date, timePref }) {
+  const day = Number.isFinite(Date.parse(date)) ? shortDate(date) : ""
+  const window = day && arrivalWindow(timePref)
+  const schedule = day ? ` for ${day}${window ? `, ${window} CT` : ""}` : ""
+  const text = name => `${SMS_PREFIX} Hi${name ? ` ${name}` : ""}, we received your booking${schedule}. Questions? Reply here. ${SMS_SUFFIX}`
+  return firstThatFits([text(smsFirstName(firstName)), text("")])
+}
+
 // The review request. The same for every customer: no asking only the happy
 // ones, and nothing offered in return.
 export function buildReviewRequest({ firstName, reviewUrl }) {

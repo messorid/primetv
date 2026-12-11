@@ -8,7 +8,7 @@ import { useMe } from "../useMe"
 import { BF_PROMOS } from "@/app/lib/blackFriday"
 import { HOME_INSTALL_LABELS, CABLE_RUN_PRICE } from "@/app/lib/clientEmail"
 import { formatUsPhone, isUsPhone } from "@/app/lib/usPhone"
-import { BOOKING_PHONE_CONSENT_TEXT } from "@/app/lib/smsConfig"
+import { BOOKING_PHONE_CONSENT_TEXT, BOOKING_PHONE_CONSENT_VERSION } from "@/app/lib/smsConfig"
 
 const MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 const MONTHS_LONG  = ["January","February","March","April","May","June","July","August","September","October","November","December"]
@@ -252,6 +252,7 @@ export default function BookingsPage() {
       jobTotal: newForm.jobTotal,
       notes: newForm.notes, status: newForm.status,
       reminderSmsChoice: newForm.reminderSmsChoice,
+      phoneConsentVersion: BOOKING_PHONE_CONSENT_VERSION,
     }
     try {
       const res  = await fetch("/api/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -278,7 +279,7 @@ export default function BookingsPage() {
       setNewDone((data.clientNotified
         ? `✓ Booking created and the confirmation emailed to ${data.booking.email}.`
         : "✓ Booking created. Resend the confirmation email from the booking.") +
-        (data.phoneConsentRecorded ? " Phone consent for this appointment's text reminders was recorded."
+        (data.phoneConsentRecorded ? " Phone consent for this appointment's text messages was recorded."
           : data.smsConsentInvited ? " The email lets the customer opt in to text reminders." : "") + photoNote)
     } catch {
       setNewErr("Could not reach the server — try again")
@@ -993,7 +994,7 @@ export default function BookingsPage() {
               </div>
 
               <div className="rounded-xl border border-gray-300 p-3">
-                <label htmlFor="new-reminder-sms" className="text-sm font-semibold text-gray-900">Appointment reminders by text</label>
+                <label htmlFor="new-reminder-sms" className="text-sm font-semibold text-gray-900">Appointment texts</label>
                 <select id="new-reminder-sms" value={newForm.reminderSmsChoice}
                   onChange={event => setNewForm(form => ({ ...form, reminderSmsChoice: event.target.value }))}
                   className="mt-1 min-h-11 w-full rounded-xl border border-gray-500 px-3 py-2 text-base">

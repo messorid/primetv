@@ -12,7 +12,7 @@ export default function SmsTermsPage() {
     <section className="bg-white py-16 sm:py-20">
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">SMS Terms</h1>
-        <p className="mt-2 text-sm text-muted">Last updated November 26, 2026</p>
+        <p className="mt-2 text-sm text-muted">Last updated December 11, 2026</p>
 
         <div className="mt-8 space-y-6 text-lg leading-relaxed text-body">
           <h2 className="pt-2 text-xl font-bold text-ink">What we send</h2>
@@ -20,23 +20,25 @@ export default function SmsTermsPage() {
             {SMS_BRAND} (PrimeTvNashville) texts customers about their own appointments:
           </p>
           <ul className="list-disc space-y-2 pl-6">
+            <li>a booking confirmation when you reserve an appointment;</li>
             <li>a reminder the day before your installation, with the time we&apos;ll arrive;</li>
             <li>after your job is done, a request to review our work; and</li>
             <li>replies when you answer one of our texts.</li>
           </ul>
-          <p>Every text is sent by a member of our team. We don&apos;t send advertising or promotions by text.</p>
+          <p>Booking confirmations may be sent automatically. We don&apos;t send advertising or promotions by text.</p>
 
           <h2 className="pt-2 text-xl font-bold text-ink">How you sign up</h2>
           <p>
             When you book on our website, the optional SMS checkbox reads &ldquo;{SMS_CONSENT_TEXT}&rdquo;
           </p>
           <p>
-            When our office books for you, you can agree to appointment reminders during the call. If you ask to decide
-            later, we can include an optional sign-up link in your confirmation email. Your booking is complete either way.
+            When our office books for you, you can agree to a booking confirmation and appointment reminders during the call.
+            If you ask to decide later, we can include an optional link in your confirmation email to sign up for reminders.
+            Your booking is complete either way.
           </p>
 
           <h2 className="pt-2 text-xl font-bold text-ink">How often</h2>
-          <p>Message frequency varies — usually one or two texts per appointment. Msg &amp; data rates may apply.</p>
+          <p>Message frequency varies. You may receive a confirmation, a reminder, a review request, and replies. Msg &amp; data rates may apply.</p>
 
           <h2 className="pt-2 text-xl font-bold text-ink">How to stop</h2>
           <p>

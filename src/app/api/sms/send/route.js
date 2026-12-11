@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic"
 
 import { neon } from "@neondatabase/serverless"
 import { isStaffRequest, unauthorized } from "@/lib/adminSession"
-import { ensureSmsTables, smsStatusFor, smsReminderStatuses, smsConsentBlocker, sendSms, recordOptout, recentOptOutNotice, UNSUBSCRIBED } from "@/app/lib/sms.js"
+import { ensureSmsTables, smsStatusFor, smsReminderStatuses, smsConsentBlocker, sendSms, logSmsResult, recordOptout, recentOptOutNotice, UNSUBSCRIBED } from "@/app/lib/sms.js"
 import { toE164, finalizeBody, replyBody, sendingHours, segments, partsLimit, REPLY_NOTICE_DAYS } from "@/app/lib/smsRules.js"
 import { GOOGLE_REVIEW_URL } from "@/app/lib/closeoutEmails.js"
 
@@ -91,17 +91,13 @@ export async function POST(request) {
     }
 
     const result = await sendSms({ to, body })
-    const [row] = await sql`
-      INSERT INTO sms_messages (booking_id, kind, to_phone, body, sent_by, mode, twilio_sid, status, error_code, error_message, status_at)
-      VALUES (${bookingId}, ${kind}, ${to}, ${body}, ${sentBy}, ${result.mode}, ${result.sid}, ${result.status},
-              ${result.errorCode}, ${result.errorMessage}, NOW())
-      RETURNING created_at, sent_by, mode, status, error_code, error_message, body
-    `
+    const row = await logSmsResult(sql, { bookingId, kind, to, body, sentBy, result })
     if (result.errorCode === UNSUBSCRIBED) {
       await recordOptout(sql, { phone: to, source: "twilio_21610", recordedBy: sentBy })
       return bad("Twilio refused: this customer replied STOP. They're now marked as opted out.", 409, { code: "opted_out" })
     }
-    if (result.status === "failed") return bad(`Not sent: ${result.errorMessage || "Twilio error"}`, 502, { message: row })
+    if (result.status === "unknown") return bad(result.errorMessage, 502, { message: row })
+    if (["failed", "undelivered"].includes(result.status)) return bad(`Not sent: ${result.errorMessage || "SMS provider error"}`, 502, { message: row })
 
     // A real review text counts as asking, the same as the email, so the office
     // doesn't ask twice. A test-logged one doesn't: the customer got nothing.
@@ -117,9 +113,9 @@ export async function POST(request) {
         console.error("sms review mark error", err) // the text already went out
       }
     }
-    return Response.json({ ok: true, ...review, message: { at: row.created_at, by: row.sent_by, mode: row.mode, status: row.status, body: row.body } })
+    return Response.json({ ok: true, ...review, message: { at: row.created_at, by: row.sent_by, mode: row.mode, provider: result.provider || "twilio", status: row.status, body: row.body } })
   } catch (err) {
     console.error("sms send error", err)
-    return bad("Something went wrong. Nothing was sent.", 500)
+    return bad("Could not confirm the send. Check the conversation before trying again.", 500)
   }
 }

@@ -13,7 +13,8 @@ import { bookingAlert } from "../../lib/whatsappAlerts.js"
 import { runAfterResponse } from "../../lib/afterResponse.js"
 import { ensureSmsTables, recordConsent } from "../../lib/sms.js"
 import { toE164 } from "../../lib/smsRules.js"
-import { SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
+import { LEGACY_SMS_CONSENT_TEXT, LEGACY_SMS_CONSENT_VERSION, SMS_CONSENT_TEXT, SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
+import { scheduleQuoBooking } from "../../lib/quoBooking.js"
 import { BLACK_FRIDAY_ON, isBfCode } from "../../lib/blackFriday.js"
 import { teamToNotify } from "../../lib/staff.js"
 import { cleanBookingCampaign } from "../../lib/bookingCampaign.js"
@@ -22,6 +23,7 @@ import { prepareWizardBooking } from "../../lib/bookingWizard.js"
 export async function POST(request) {
   try {
     let body = await request.json()
+    const confirmationConsent = (body?.wizardDraft?.smsConsentVersion ?? body?.smsConsentVersion) === SMS_CONSENT_VERSION
     if (body && Object.hasOwn(body, "wizardDraft")) {
       const result = prepareWizardBooking(body.wizardDraft)
       if (!result.booking) return Response.json(result, { status: 400 })
@@ -122,6 +124,7 @@ export async function POST(request) {
          ${!!customQuote}, ${customMode || null}, ${customTvSize || null},
          ${customQuote && customMode === "sized" ? (parseInt(customTvQty) || null) : null},
          ${customPriceNum}, ${campaign ? JSON.stringify(campaign) : null}::jsonb)
+      RETURNING id
     `
 
     async function ensureSchema(sql) {
@@ -156,18 +159,21 @@ export async function POST(request) {
     }
 
     let dbSaved = false
+    let bookingId = null
     let dbErrMsg = ""
 
     for (let attempt = 1; attempt <= 3 && !dbSaved; attempt++) {
       try {
         const sql = neon(process.env.DATABASE_URL)
+        let rows
         try {
-          await insertBooking(sql)
+          rows = await insertBooking(sql)
         } catch (insertErr) {
           // Missing table or column — migrate, then retry the insert once.
           await ensureSchema(sql)
-          await insertBooking(sql)
+          rows = await insertBooking(sql)
         }
+        bookingId = rows[0]?.id ?? null
         dbSaved = true
       } catch (dbErr) {
         dbErrMsg = dbErr?.message || String(dbErr)
@@ -181,13 +187,15 @@ export async function POST(request) {
     // words shown, their version, the time, IP and browser — the record that
     // shows the consent was real. Kept apart from the booking so a problem
     // here can never lose the booking itself.
-    if (info?.smsConsent === true && toE164(info.phone)) {
+    if (dbSaved && info?.smsConsent === true && toE164(info.phone)) {
       try {
         const sql = neon(process.env.DATABASE_URL)
         await ensureSmsTables(sql)
         await recordConsent(sql, {
           phone: toE164(info.phone), method: "booking_form",
-          consentText: SMS_CONSENT_TEXT, consentVersion: SMS_CONSENT_VERSION,
+          consentText: confirmationConsent ? SMS_CONSENT_TEXT : LEGACY_SMS_CONSENT_TEXT,
+          consentVersion: confirmationConsent ? SMS_CONSENT_VERSION : LEGACY_SMS_CONSENT_VERSION,
+          bookingId,
           givenAt: new Date().toISOString(), recordedBy: "website",
           ip: (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || null,
           userAgent: (request.headers.get("user-agent") || "").slice(0, 300) || null,
@@ -196,6 +204,8 @@ export async function POST(request) {
         console.error("SMS consent save failed", consentErr)
       }
     }
+
+    if (bookingId) scheduleQuoBooking(neon(process.env.DATABASE_URL), bookingId, info, info.smsConsent === true && confirmationConsent)
 
     // ── WhatsApp to the owner ──────────────────────────────────────────────────
     // After the response, so a slow Meta API never holds up the customer.

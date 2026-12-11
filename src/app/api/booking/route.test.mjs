@@ -4,6 +4,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mock } from "node:test"
+import { SMS_CONSENT_VERSION } from "../../lib/smsConfig.js"
 
 process.env.EMAIL_USER = "test@example.com"
 process.env.EMAIL_PASS = "x"
@@ -14,6 +15,8 @@ let inserts = 0
 let lastInsertValues
 let failClientEmail = true
 let failInsert = false
+const bookingId = "75fba71d-33b2-41c6-958c-e13b4206dc79"
+let confirmationAllowed = false
 
 mock.module("nodemailer", {
   defaultExport: {
@@ -58,7 +61,13 @@ mock.module("@neondatabase/serverless", {
         }
         inserts++
         lastInsertValues = values
+        return [{ id: bookingId }]
       }
+      if (/INSERT INTO sms_consents/.test(sql)) confirmationAllowed = values.includes(SMS_CONSENT_VERSION) && values.includes(bookingId)
+      if (/SELECT first_name, phone, date, time_pref FROM bookings/.test(sql)) {
+        return [{ first_name: "Test", phone: "615-555-0100", date: "2026-10-01", time_pref: "9:00 AM" }]
+      }
+      if (/INSERT INTO sms_messages/.test(sql) && /'confirmation'/.test(sql) && confirmationAllowed) return [{ id: bookingId }]
       return []
     },
   },
@@ -309,4 +318,42 @@ test("the owner gets a WhatsApp about every booking, after the response", async 
   assert.equal(kind, "Nueva reservación")
   assert.equal(customer, "Test Customer · 615-555-0100")
   assert.match(details, /1 Main St, Franklin, TN, 37064/)
+})
+
+test("public reservations sync Quo contacts and text only after the current booking opt-in", async t => {
+  failInsert = false
+  const settings = {
+    SMS_PROVIDER: "quo", SMS_MODE: "live", QUO_API_KEY: "test", QUO_PHONE_NUMBER_ID: "PNtest", QUO_WEBHOOK_KEY: "whsec_dGVzdA==",
+  }
+  const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]))
+  Object.assign(process.env, settings)
+  const requests = []
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const path = new URL(url).pathname
+    requests.push(path)
+    if (path === "/contacts/search") return Response.json({ data: [{ id: "existing" }] })
+    assert.equal(path, "/messages")
+    assert.match(JSON.parse(options.body).content, /we received your booking/)
+    return Response.json({ data: { id: "ACtest", status: "accepted" } }, { status: 202 })
+  })
+  try {
+    for (const version of [undefined, SMS_CONSENT_VERSION]) {
+      deferred.length = 0
+      confirmationAllowed = false
+      const body = payload("good@example.com")
+      body.info.smsConsent = true
+      body.smsConsentVersion = version
+      const res = await POST(new Request("https://x/api/booking", {
+        method: "POST", body: JSON.stringify(body),
+      }))
+      assert.equal((await res.json()).saved, true)
+      await Promise.all(deferred.map(task => task()))
+    }
+    assert.deepEqual(requests, ["/contacts/search", "/contacts/search", "/messages"])
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })

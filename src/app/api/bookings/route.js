@@ -12,7 +12,8 @@ import { buildInstallerJobEmail, buildCancellationEmail, fullAddressOf } from ".
 import { buildClientEmail } from "../../lib/clientEmail.js"
 import { bookingSmsConsentUrl } from "../../lib/bookingSmsConsent.js"
 import { ensureSmsTables, recordConsent } from "../../lib/sms.js"
-import { BOOKING_PHONE_CONSENT_TEXT, BOOKING_PHONE_CONSENT_VERSION } from "../../lib/smsConfig.js"
+import { BOOKING_PHONE_CONSENT_TEXT, BOOKING_PHONE_CONSENT_VERSION, LEGACY_BOOKING_PHONE_CONSENT_TEXT, LEGACY_BOOKING_PHONE_CONSENT_VERSION } from "../../lib/smsConfig.js"
+import { scheduleQuoBooking } from "../../lib/quoBooking.js"
 import { toE164 } from "../../lib/smsRules.js"
 import { ensureCrewTable, normaliseShares, splitAmount, getCrewFor, crewOrLegacy } from "../../lib/crew.js"
 import { ensureCloseoutTables, closeoutTokenFor, closeoutUrl } from "../../lib/closeout.js"
@@ -152,6 +153,7 @@ export async function POST(request) {
     const sql = db()
     await ensureTable(sql)
     const bookingId = randomUUID()
+    const confirmationConsent = body.phoneConsentVersion === BOOKING_PHONE_CONSENT_VERSION
     const insertBooking = sql`
       INSERT INTO bookings (
         id, first_name, last_name, email, phone, date, time_pref,
@@ -177,8 +179,8 @@ export async function POST(request) {
       const insertConsent = recordConsent(sql, {
         phone: toE164(v.phone),
         method: "booking_phone",
-        consentText: BOOKING_PHONE_CONSENT_TEXT,
-        consentVersion: BOOKING_PHONE_CONSENT_VERSION,
+        consentText: confirmationConsent ? BOOKING_PHONE_CONSENT_TEXT : LEGACY_BOOKING_PHONE_CONSENT_TEXT,
+        consentVersion: confirmationConsent ? BOOKING_PHONE_CONSENT_VERSION : LEGACY_BOOKING_PHONE_CONSENT_VERSION,
         recordedBy: session.uid || "admin",
         bookingId,
       })
@@ -189,6 +191,7 @@ export async function POST(request) {
     }
     const [row] = rows
     const booking = toBooking(row)
+    scheduleQuoBooking(sql, bookingId, booking, v.reminderSmsChoice === "phone" && confirmationConsent)
 
     // The customer always hears about it, with exactly what the public form
     // would have sent plus the agreed total. buildClientEmail never reads

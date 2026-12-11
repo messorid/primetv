@@ -10,7 +10,7 @@ import { replyBody, segments, displayPhone, partsLimit, REPLY_NOTICE_DAYS } from
 import { SMS_MODES, fmtWhen, useSmsSender, SenderPrompt } from "../SmsCompose"
 
 const POLL_MS = 20000
-const KIND_LABEL = { reminder: "Reminder", review: "Review request", reply: "Reply", inbound: "" }
+const KIND_LABEL = { confirmation: "Booking confirmation", reminder: "Reminder", review: "Review request", reply: "Reply", inbound: "" }
 
 const fmtDur = s => (!s ? "" : s < 60 ? `${s}s` : `${Math.round(s / 60)} min`)
 // One line for a call, as the list and the conversation show it.

@@ -1,26 +1,24 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // SMS — the server side of every outgoing text: consent and opt-out records,
-// the message log, sending through Twilio, and checking Twilio's delivery
-// reports. Nothing here sends on its own; every send starts with a person
-// pressing a button in the admin.
+// the message log, provider selection, and delivery reports.
 //
 // SMS_MODE decides what "send" does:
 //   (unset) / "dry-run"  nothing leaves the server; the message is logged as
 //                        what WOULD have been sent. The default.
 //   "test"               Twilio test credentials and Twilio's test number, to
 //                        check the API path. Nothing is delivered or billed.
-//   "live"               real texts through the Messaging Service.
-//
-// Credentials come only from TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
-// TWILIO_MESSAGING_SERVICE_SID, and are never logged or returned.
+//   "live"               real texts through the configured provider.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { BRAND } from "./emailLayout.js"
+import { sendQuoSms } from "./quo.js"
+
+export const smsProvider = () => process.env.SMS_PROVIDER?.trim().toLowerCase() === "quo" ? "quo" : "twilio"
 
 export const smsMode = () => {
   const m = String(process.env.SMS_MODE || "").trim().toLowerCase()
-  return m === "live" || m === "test" ? m : "dry-run"
+  return m === "live" || (m === "test" && smsProvider() === "twilio") ? m : "dry-run"
 }
 
 // Twilio's test number: with test credentials it "sends" without delivering.
@@ -88,10 +86,13 @@ export async function ensureSmsTables(sql) {
       ADD COLUMN IF NOT EXISTS direction  TEXT NOT NULL DEFAULT 'out',
       ADD COLUMN IF NOT EXISTS from_phone TEXT,
       ADD COLUMN IF NOT EXISTS read_at    TIMESTAMPTZ,
-      ADD COLUMN IF NOT EXISTS media      JSONB
+      ADD COLUMN IF NOT EXISTS media      JSONB,
+      ADD COLUMN IF NOT EXISTS quo_message_id TEXT
   `
   await sql`CREATE INDEX IF NOT EXISTS sms_messages_booking_idx ON sms_messages (booking_id, kind)`
   await sql`CREATE INDEX IF NOT EXISTS sms_messages_sid_idx ON sms_messages (twilio_sid)`
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS sms_messages_quo_id_idx ON sms_messages (quo_message_id)`
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS sms_messages_confirmation_idx ON sms_messages (booking_id) WHERE kind = 'confirmation'`
 }
 
 // ── Consent ─────────────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ export async function ensureSmsTables(sql) {
 // Whether a phone may be texted, and why not if it can't.
 export function consentState(consent, optout) {
   if (!consent) return { allowed: false, reason: "No SMS consent on file. The customer can opt in on the booking form or through their booking confirmation email." }
-  if (optout && (["booking_email", "booking_phone"].includes(consent.method) || new Date(optout.opted_out_at) >= new Date(consent.given_at))) {
+  if (optout && (smsProvider() === "quo" || ["booking_email", "booking_phone"].includes(consent.method) || new Date(optout.opted_out_at) >= new Date(consent.given_at))) {
     return { allowed: false, reason: `Opted out (STOP) on ${new Date(optout.opted_out_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}.` }
   }
   return { allowed: true, reason: null }
@@ -142,7 +143,14 @@ export function bookingReminderConsent(status, booking, consent, phoneLiveEnable
   if (!verbal.allowed) return verbal
   if (phoneLiveEnabled) return verbal
   if (status.allowed) return status
-  return { ...verbal, allowed: false, reason: "Phone consent is recorded. Live sending needs the Twilio campaign to include phone opt-ins." }
+  const provider = smsProvider() === "quo" ? "Quo" : "Twilio"
+  return { ...verbal, allowed: false, reason: `Phone consent is recorded. Live sending needs the ${provider} campaign to include phone opt-ins.` }
+}
+
+export function phoneConsentLiveEnabled() {
+  return smsMode() !== "live" || (smsProvider() === "quo"
+    ? process.env.QUO_PHONE_CONSENT_LIVE === "true"
+    : process.env.SMS_PHONE_CONSENT_LIVE === "true")
 }
 
 // Permission from a booking call applies to that appointment and phone only.
@@ -156,7 +164,7 @@ export async function smsReminderStatuses(sql, bookings) {
     ORDER BY booking_id, given_at DESC
   ` : []
   const byBooking = new Map(rows.map(row => [row.booking_id, row]))
-  const phoneLiveEnabled = smsMode() !== "live" || process.env.SMS_PHONE_CONSENT_LIVE === "true"
+  const phoneLiveEnabled = phoneConsentLiveEnabled()
   return new Map(bookings.filter(booking => booking.phone).map(booking => [
     booking.id,
     bookingReminderConsent(byPhone.get(booking.phone), booking, byBooking.get(booking.id), phoneLiveEnabled),
@@ -192,10 +200,13 @@ export async function liftOptout(sql, phone) {
 // Whether this number got a real text with the STOP ending in the last
 // `days` days, so a reply can go without it.
 export async function recentOptOutNotice(sql, phone, days = 30) {
+  const provider = smsProvider()
   const [r] = await sql`
     SELECT 1 FROM sms_messages
     WHERE direction <> 'in' AND to_phone = ${phone} AND mode = 'live'
       AND status NOT IN ('failed', 'undelivered') AND body LIKE ${"%Reply STOP to opt out."}
+      AND NOT (status IN ('sending', 'unknown') AND twilio_sid IS NULL AND quo_message_id IS NULL)
+      AND (${provider} = 'quo' AND quo_message_id IS NOT NULL OR ${provider} = 'twilio' AND twilio_sid IS NOT NULL)
       AND created_at > NOW() - make_interval(days => ${days})
     LIMIT 1
   `
@@ -207,11 +218,12 @@ export async function recentOptOutNotice(sql, phone, days = 30) {
 // Twilio error 21610: the number replied STOP to our Messaging Service.
 export const UNSUBSCRIBED = 21610
 
-// Sends one text. Never throws for a Twilio refusal — it returns it, so the
-// log always gets a row with the outcome.
+// Returns a provider outcome for the CRM message log.
 export async function sendSms({ to, body }) {
   const mode = smsMode()
+  const provider = smsProvider()
   if (mode === "dry-run") return { mode, sid: null, status: "dry-run", errorCode: null, errorMessage: null }
+  if (provider === "quo") return { mode, provider, ...await sendQuoSms({ to, body }) }
 
   const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN
   const service = process.env.TWILIO_MESSAGING_SERVICE_SID
@@ -240,6 +252,27 @@ export async function sendSms({ to, body }) {
   } catch (err) {
     return { mode, sid: null, status: "failed", errorCode: null, errorMessage: `Could not reach Twilio: ${err.message}` }
   }
+}
+
+export async function logSmsResult(sql, { bookingId, kind, to, body, sentBy, result, claimId }) {
+  const twilioSid = result.provider === "quo" ? null : result.sid
+  const quoId = result.provider === "quo" ? result.sid : null
+  if (claimId) {
+    const [row] = await sql`
+      UPDATE sms_messages SET twilio_sid = ${twilioSid}, quo_message_id = ${quoId}, status = ${result.status},
+        error_code = ${result.errorCode}, error_message = ${result.errorMessage}, status_at = NOW()
+      WHERE id = ${claimId}
+      RETURNING created_at, sent_by, mode, status, error_code, error_message, body
+    `
+    return row
+  }
+  const [row] = await sql`
+    INSERT INTO sms_messages (booking_id, kind, to_phone, body, sent_by, mode, twilio_sid, quo_message_id, status, error_code, error_message, status_at)
+    VALUES (${bookingId}, ${kind}, ${to}, ${body}, ${sentBy}, ${result.mode}, ${twilioSid}, ${quoId}, ${result.status},
+            ${result.errorCode}, ${result.errorMessage}, NOW())
+    RETURNING created_at, sent_by, mode, status, error_code, error_message, body
+  `
+  return row
 }
 
 // ── Delivery reports ────────────────────────────────────────────────────────

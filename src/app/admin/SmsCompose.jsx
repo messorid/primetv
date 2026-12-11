@@ -49,7 +49,7 @@ export function ComposeFields({ bookingId, kind, noun, phone, draft, sender, las
       const json = await res.json()
       if (json.ok) onSent(json)
       else setErr(json.error || "Not sent.")
-    } catch { setErr("No connection. Nothing was sent.") } finally { setBusy(false) }
+    } catch { setErr("Connection interrupted. Check the conversation before trying again.") } finally { setBusy(false) }
   }
 
   return (

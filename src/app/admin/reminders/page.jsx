@@ -42,7 +42,7 @@ export default function RemindersPage() {
   const mode = data ? SMS_MODES[data.mode] : null
 
   // For a STOP given some other way (by phone, in person). A STOP texted to
-  // our number is handled by Twilio and recorded when a send is refused.
+  // our number is enforced by the SMS provider and recorded in the CRM.
   async function markStop(a) {
     if (!confirm(`Mark ${a.name || "this customer"} as opted out? No texts will go to ${displayPhone(a.phone)} until they agree again.`)) return
     const res = await fetch("/api/sms/consent", {
