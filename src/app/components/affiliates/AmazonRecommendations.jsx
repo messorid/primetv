@@ -4,15 +4,14 @@ import Script from "next/script"
 import { ButtonLink } from "@/app/components/ui/Section"
 import { clickData, trackingScript } from "@/app/lib/affiliates/tracking"
 import AmazonProductCard from "@/app/components/affiliates/AmazonProductCard"
-import LgGuideIntro from "@/app/components/affiliates/LgGuideIntro"
+import TvGuideIntro from "@/app/components/affiliates/TvGuideIntro"
 
 export default function AmazonRecommendations({ slug, group, intro }) {
   const recommendation = getRecommendations(slug, group)
   if (!recommendation) return null
   const { serviceTitle, serviceDescription, tvModel, items } = recommendation
   if (intro) {
-    if (group !== "lg-c6-65-tv") return null
-    return <LgGuideIntro slug={slug} tvModel={tvModel} title={serviceTitle}
+    return <TvGuideIntro slug={slug} tvModel={tvModel} title={serviceTitle}
       tv={items.find(product => product.category === "television")} />
   }
 

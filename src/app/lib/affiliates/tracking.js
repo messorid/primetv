@@ -1,7 +1,7 @@
 const measurementId = "G-QJMH27JB3N"
 
-export function clickData(slug, tvModel, product) {
-  const common = { article_slug: slug, placement: "article_inline", send_to: measurementId }
+export function clickData(slug, tvModel, product, placement = "article_inline") {
+  const common = { article_slug: slug, placement, send_to: measurementId }
   return JSON.stringify(product ? {
     event: "amazon_affiliate_click",
     params: {

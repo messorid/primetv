@@ -11,22 +11,69 @@ import { clickData, trackingScript } from "./tracking.js"
 const slug = "how-to-mount-lg-oled-c6-65-inch"
 const group = "lg-c6-65-tv"
 const tv = products.find(item => item.id === "lg-c6-oled-65")
+const tclSlug = "how-to-mount-tcl-qm6k-65-inch"
+const tclGroup = "tcl-qm6k-65-tv"
 
-test("only the LG guide has quick actions under the photo and a full card before Step 1", () => {
-  for (const post of getAllPosts()) {
+test("only the LG and TCL guides enable the two placements, each for its own model", () => {
+  const posts = getAllPosts()
+  assert.deepEqual(posts.filter(post => post.amazon?.enabled).map(post => post.slug).sort(), [slug, tclSlug])
+  for (const post of posts) {
     const { content } = getPostBySlug(post.slug)
     const tags = content.match(/<AmazonRecommendations\b/g) || []
-    assert.equal(tags.length, post.slug === slug ? 2 : 0)
-    if (post.slug === slug) {
-      assert.deepEqual(post.amazon, { enabled: true, group })
+    const active = post.slug === slug || post.slug === tclSlug
+    assert.equal(tags.length, active ? 2 : 0)
+    if (active) {
+      const isLg = post.slug === slug
+      assert.deepEqual(post.amazon, { enabled: true, group: isLg ? group : tclGroup })
       assert.match(content.trimStart(), /^<AmazonRecommendations intro \/>/)
-      assert.match(content, /full-motion arm[^]*<AmazonRecommendations \/>[^]*## Step 1: Find and Confirm Two Studs/)
+      const section = content.split(/^## /m).find(text => text.startsWith(isLg
+        ? "The Bracket Decision Nobody Mentions in the Shop"
+        : "Step 2: Understand the Depth Before You Buy a Bracket"))
+      assert.match(section, /<AmazonRecommendations \/>/)
+      assert.equal(getRecommendations(post.slug, isLg ? tclGroup : group), null)
     } else {
       assert.equal(post.amazon, undefined)
       assert.equal(getRecommendations(post.slug, group), null)
+      assert.equal(getRecommendations(post.slug, tclGroup), null)
     }
   }
   assert.equal(getRecommendations(slug, undefined), null)
+})
+
+test("the TCL card uses the verified US listing and the net weight from TCL", () => {
+  const { tvModel, items } = getRecommendations(tclSlug, tclGroup)
+  assert.equal(tvModel, "65QM6K")
+  assert.equal(items.length, 1)
+  const [item] = items
+  assert.equal(item.id, "tcl-qm6k-65")
+  assert.equal(item.category, "television")
+  assert.equal(item.model, tvModel)
+  assert.equal(item.asin, "B0DSRSTJ54")
+  assert.equal(item.affiliateUrl, "https://link.amazon/B048Dfw02")
+  assert.equal(item.verification.tag, "primetvnashvi-20")
+  assert.equal(canShowProduct(item, "production"), true)
+  assert.deepEqual(item.specifications.vesaMm, [300, 300])
+  assert.equal(item.specifications.refreshRateHz, 144)
+  assert.equal(item.specifications.weightWithoutStandLbs * 5, 187)
+  const { content } = getPostBySlug(tclSlug)
+  assert.match(content, /37\.4 lbs × 5 = 187 lbs/)
+  assert.doesNotMatch(content, /nothing in between|40 to 60 lb/)
+})
+
+test("both GA4 actions distinguish hero from inline on each guide", () => {
+  for (const [article, key] of [[slug, group], [tclSlug, tclGroup]]) {
+    const { tvModel, items: [product] } = getRecommendations(article, key)
+    for (const placement of ["article_hero", "article_inline"]) {
+      for (const item of [product, null]) {
+        const { event, params } = JSON.parse(clickData(article, tvModel, item, placement))
+        assert.equal(event, item ? "amazon_affiliate_click" : "blog_book_installation_click")
+        assert.equal(params.article_slug, article)
+        assert.equal(params.placement, placement)
+        assert.equal(params.send_to, "G-QJMH27JB3N")
+        assert.equal(item ? params.product_model : params.tv_model, tvModel)
+      }
+    }
+  }
 })
 
 test("the service CTA survives the system and product switches", () => {

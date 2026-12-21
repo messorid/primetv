@@ -8,7 +8,7 @@ export default function AmazonProductCard({ slug, product }) {
   const isTv = category === "television"
   const facts = isTv ? [
     ["Screen Size", `${specs.screenInches} inches`],
-    ["Display", `${specs.resolution} ${specs.display}`],
+    ["Display", specs.displayLabel ?? `${specs.resolution} ${specs.display}`],
     ["VESA Pattern", `${specs.vesaMm.join(" × ")} mm`],
     ["Weight Without Stand", `${specs.weightWithoutStandLbs} lbs`],
   ] : []
@@ -19,8 +19,10 @@ export default function AmazonProductCard({ slug, product }) {
         {isTv && <Tv aria-hidden="true" className="size-4" />}
         {isTv ? "Featured TV" : "Featured accessory"}
       </p>
-      <h3 className="mt-2 text-balance text-lg font-bold tracking-tight text-ink md:text-xl">{name}</h3>
-      <p className="mt-1 text-sm font-medium text-muted">{model}{isTv && ` · ${specs.year} Model`}</p>
+      <h3 className="mt-2 text-balance text-lg font-bold tracking-tight text-ink md:text-xl">{product.title ?? name}</h3>
+      <p className="mt-1 text-sm font-medium text-muted">
+        {model}{isTv && ` · ${specs.year} Model`}{isTv && specs.refreshRateHz && ` · ${specs.refreshRateHz} Hz refresh rate`}
+      </p>
       <p className="mt-4 text-base leading-relaxed text-body">{description}</p>
       {facts.length > 0 && (
         <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl bg-soft p-4 sm:grid-cols-4">

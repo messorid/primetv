@@ -11,6 +11,13 @@ const groups = {
     serviceTitle: "Need help mounting your LG C6?",
     serviceDescription: "We provide professional OLED TV mounting throughout Nashville and Middle Tennessee. Send us your TV model and a photo of your wall, and we'll help you choose the right mount and plan your installation.",
   },
+  "tcl-qm6k-65-tv": {
+    slug: "how-to-mount-tcl-qm6k-65-inch",
+    tvModel: "65QM6K",
+    productIds: ["tcl-qm6k-65"],
+    serviceTitle: "Need help mounting your TCL QM6K?",
+    serviceDescription: "We provide professional TCL TV mounting throughout Nashville and Middle Tennessee. Send us your TV model and a photo of your wall, and we'll help you plan your installation and choose the right mounting setup.",
+  },
 }
 
 export function getRecommendations(slug, group, enabled = amazonConfig.enabled) {
@@ -18,8 +25,9 @@ export function getRecommendations(slug, group, enabled = amazonConfig.enabled) 
   if (!entry || entry.slug !== slug) return null
   const guide = HOW_TO_GUIDES.find(item => item.slug === slug)
   const series = guide && getSeries(guide.seriesId)
-  const tvModel = series && codeFor(series, guide.size)
-  if (!tvModel) return null
+  // Some series in the shared installation catalog have no size-specific code.
+  const tvModel = series && (codeFor(series, guide.size) ?? entry.tvModel)
+  if (!tvModel || (entry.tvModel && entry.tvModel !== tvModel)) return null
 
   const items = enabled === true ? entry.productIds
     .map(id => products.find(product => product.id === id))
