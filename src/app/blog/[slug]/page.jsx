@@ -156,7 +156,14 @@ export default async function BlogPost({ params }) {
         )}
 
         <article className="space-y-6 text-[17px] leading-relaxed text-neutral-800">
-          <MDXRemote source={content} components={mdx} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
+          <MDXRemote source={content} components={{
+            ...mdx,
+            AmazonRecommendations: async ({ intro }) => {
+              if (data.amazon?.enabled !== true) return null
+              const { default: Recommendations } = await import("@/app/components/affiliates/AmazonRecommendations")
+              return <Recommendations slug={slug} group={data.amazon.group} intro={intro} />
+            },
+          }} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
         </article>
 
         {faq.length > 0 && (
