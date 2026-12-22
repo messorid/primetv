@@ -14,30 +14,74 @@ const tv = products.find(item => item.id === "lg-c6-oled-65")
 const tclSlug = "how-to-mount-tcl-qm6k-65-inch"
 const tclGroup = "tcl-qm6k-65-tv"
 
-test("only the LG and TCL guides enable the two placements, each for its own model", () => {
+const u7Slug = "how-to-mount-hisense-u7-75-inch"
+const u7Group = "hisense-u7-75-tv"
+const u7 = products.find(item => item.id === "hisense-u7-75")
+
+test("only the three authorized guides contain both placements for their own model", () => {
+  const guides = {
+    [slug]: [group, "The Bracket Decision Nobody Mentions in the Shop"],
+    [tclSlug]: [tclGroup, "Step 2: Understand the Depth Before You Buy a Bracket"],
+    [u7Slug]: [u7Group, "Step 2: Now, About the Depth"],
+  }
   const posts = getAllPosts()
-  assert.deepEqual(posts.filter(post => post.amazon?.enabled).map(post => post.slug).sort(), [slug, tclSlug])
+  assert.deepEqual(posts.filter(post => post.amazon?.enabled).map(post => post.slug).sort(), Object.keys(guides).sort())
   for (const post of posts) {
     const { content } = getPostBySlug(post.slug)
-    const tags = content.match(/<AmazonRecommendations\b/g) || []
-    const active = post.slug === slug || post.slug === tclSlug
-    assert.equal(tags.length, active ? 2 : 0)
-    if (active) {
-      const isLg = post.slug === slug
-      assert.deepEqual(post.amazon, { enabled: true, group: isLg ? group : tclGroup })
-      assert.match(content.trimStart(), /^<AmazonRecommendations intro \/>/)
-      const section = content.split(/^## /m).find(text => text.startsWith(isLg
-        ? "The Bracket Decision Nobody Mentions in the Shop"
-        : "Step 2: Understand the Depth Before You Buy a Bracket"))
-      assert.match(section, /<AmazonRecommendations \/>/)
-      assert.equal(getRecommendations(post.slug, isLg ? tclGroup : group), null)
-    } else {
-      assert.equal(post.amazon, undefined)
-      assert.equal(getRecommendations(post.slug, group), null)
-      assert.equal(getRecommendations(post.slug, tclGroup), null)
+    const guide = guides[post.slug]
+    assert.equal(content.split("<AmazonRecommendations").length - 1, guide ? 2 : 0)
+    for (const [key] of Object.values(guides)) {
+      if (key !== guide?.[0]) assert.equal(getRecommendations(post.slug, key), null)
     }
+    if (!guide) {
+      assert.equal(post.amazon, undefined)
+      continue
+    }
+    const [key, heading] = guide
+    assert.deepEqual(post.amazon, { enabled: true, group: key })
+    assert.ok(content.trimStart().startsWith("<AmazonRecommendations intro />"))
+    const section = content.split(/^## /m).find(text => text.startsWith(heading))
+    assert.ok(section.includes("<AmazonRecommendations />"))
   }
   assert.equal(getRecommendations(slug, undefined), null)
+})
+
+test("Hisense direct link preserves the approved URL and requires a reviewed US listing", () => {
+  assert.equal(u7.affiliateUrl, "https://www.amazon.com/dp/B0GR9NR9XV?th=1&linkCode=ll2&tag=primetvnashvi-20&linkId=6e20b9abcb596166c582cc2f04ee7446&language=en_US&gaOptInStatus=true&ref_=as_li_ss_tl")
+  assert.equal(u7.model, "75U7SG")
+  assert.equal(u7.asin, "B0GR9NR9XV")
+  const pending = { ...u7, verificationStatus: "pending" }
+  assert.equal(canShowProduct(pending, "production"), false)
+  assert.equal(canShowProduct(pending, "development"), true)
+  const verification = {
+    checkedOn: "2026-12-22", directUrl: u7.affiliateUrl, year: 2026, screenInches: 75,
+    host: "www.amazon.com", tag: "primetvnashvi-20", language: "en_US",
+    asin: "B0GR9NR9XV", model: "75U7SG", available: true, usVariant: true,
+  }
+  const reviewed = { ...u7, verificationStatus: "verified", verification }
+  assert.equal(canShowProduct(reviewed, "production"), true)
+  for (const key of Object.keys(verification)) {
+    assert.equal(canShowProduct({ ...reviewed, verification: { ...verification, [key]: null } }, "production"), false)
+  }
+  for (const affiliateUrl of [
+    u7.affiliateUrl.replace("https:", "http:"), u7.affiliateUrl.replace(".com/", ".com.example.org/"),
+    u7.affiliateUrl.replace("www.", "user@www."), u7.affiliateUrl.replace(u7.asin, tv.asin),
+    u7.affiliateUrl.replace("en_US", "es_US"), u7.affiliateUrl.replace("primetvnashvi", "other"),
+    u7.affiliateUrl + "&tag=primetvnashvi-20", "invalid",
+  ]) {
+    assert.equal(canShowProduct({ ...pending, affiliateUrl }, "development"), false)
+    assert.equal(canShowProduct({ ...reviewed, affiliateUrl, verification: { ...verification, directUrl: affiliateUrl } }, "production"), false)
+  }
+  assert.equal(canShowProduct({ ...reviewed, affiliateUrl: u7.affiliateUrl + "&extra=1" }, "production"), false)
+})
+
+test("Hisense booking stays available independently of the product", () => {
+  const result = getRecommendations(u7Slug, u7Group)
+  assert.equal(result.tvModel, "75U7SG")
+  assert.equal(result.serviceTitle, "Need help mounting your Hisense U7?")
+  assert.deepEqual(result.items, [u7])
+  assert.deepEqual(getRecommendations(u7Slug, u7Group, false), { ...result, items: [] })
+  assert.equal(canShowProduct({ ...u7, active: false }, "development"), false)
 })
 
 test("the TCL card uses the verified US listing and the net weight from TCL", () => {
@@ -61,12 +105,17 @@ test("the TCL card uses the verified US listing and the net weight from TCL", ()
 })
 
 test("both GA4 actions distinguish hero from inline on each guide", () => {
-  for (const [article, key] of [[slug, group], [tclSlug, tclGroup]]) {
+  for (const [article, key] of [[slug, group], [tclSlug, tclGroup], [u7Slug, u7Group]]) {
     const { tvModel, items: [product] } = getRecommendations(article, key)
     for (const placement of ["article_hero", "article_inline"]) {
-      for (const item of [product, null]) {
+      for (const item of [article === u7Slug ? u7 : product, null]) {
         const { event, params } = JSON.parse(clickData(article, tvModel, item, placement))
         assert.equal(event, item ? "amazon_affiliate_click" : "blog_book_installation_click")
+        if (item === u7) {
+          assert.equal(params.product_brand, "Hisense")
+          assert.equal(params.asin, "B0GR9NR9XV")
+          assert.equal(params.product_id, "hisense-u7-75")
+        }
         assert.equal(params.article_slug, article)
         assert.equal(params.placement, placement)
         assert.equal(params.send_to, "G-QJMH27JB3N")

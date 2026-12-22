@@ -6,6 +6,7 @@ export function clickData(slug, tvModel, product, placement = "article_inline") 
     event: "amazon_affiliate_click",
     params: {
       ...common, product_id: product.id, product_model: product.model,
+      ...(product.trackBrand ? { product_brand: product.brand } : {}),
       product_category: product.category, asin: product.asin, affiliate_network: "amazon_us",
     },
   } : {

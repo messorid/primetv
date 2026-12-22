@@ -4,7 +4,7 @@ import AmazonDisclosure from "@/app/components/affiliates/AmazonDisclosure"
 import { isVerified } from "@/app/lib/affiliates/validation"
 
 export default function AmazonProductCard({ slug, product }) {
-  const { name, model, description, specifications: specs, id, category, asin, affiliateUrl } = product
+  const { name, model, description, specifications: specs, category, affiliateUrl } = product
   const isTv = category === "television"
   const facts = isTv ? [
     ["Screen Size", `${specs.screenInches} inches`],
@@ -21,7 +21,9 @@ export default function AmazonProductCard({ slug, product }) {
       </p>
       <h3 className="mt-2 text-balance text-lg font-bold tracking-tight text-ink md:text-xl">{product.title ?? name}</h3>
       <p className="mt-1 text-sm font-medium text-muted">
-        {model}{isTv && ` · ${specs.year} Model`}{isTv && specs.refreshRateHz && ` · ${specs.refreshRateHz} Hz refresh rate`}
+        {model}{isTv && ` · ${specs.year} Model`}
+        {isTv && specs.nativeRefreshRateHz ? ` · ${specs.nativeRefreshRateHz} Hz native refresh rate` :
+          isTv && specs.refreshRateHz && ` · ${specs.refreshRateHz} Hz refresh rate`}
       </p>
       <p className="mt-4 text-base leading-relaxed text-body">{description}</p>
       {facts.length > 0 && (
@@ -35,7 +37,7 @@ export default function AmazonProductCard({ slug, product }) {
         </dl>
       )}
       <AmazonDisclosure />
-      <AmazonAffiliateLink slug={slug} product={{ id, model, category, asin }}
+      <AmazonAffiliateLink slug={slug} product={product}
         href={isVerified(product) ? affiliateUrl : null} />
     </section>
   )

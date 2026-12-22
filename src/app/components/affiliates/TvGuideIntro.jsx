@@ -55,6 +55,18 @@ export default function TvGuideIntro({ slug, tvModel, title, tv }) {
           }
         }
       `}</style>
+      {tvModel === "75U7SG" && <style>{`
+        div:has(+ article > .tv-guide-intro[data-model="75U7SG"]) > img {
+          object-position: 50% 12%;
+        }
+        @media (min-width: 42rem) {
+          div:has(+ article > .tv-guide-intro[data-model="75U7SG"]) > img {
+            object-position: center top;
+            transform-origin: 46% top;
+            transform: scale(1.45);
+          }
+        }
+      `}</style>}
       <prime-guide-actions className="block">
         <h2 className="text-balance text-2xl font-extrabold tracking-tight text-ink">{title}</h2>
         <ButtonLink href="/book" prefetch={false} data-guide-click={clickData(slug, tvModel, null, "article_hero")}>
