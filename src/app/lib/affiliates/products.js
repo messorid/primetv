@@ -1,3 +1,5 @@
+import { mounts } from "./mounts.js"
+
 export const products = [
   {
     id: "lg-c6-oled-65",
@@ -94,4 +96,5 @@ export const products = [
     },
     active: true,
   },
+  ...mounts,
 ]

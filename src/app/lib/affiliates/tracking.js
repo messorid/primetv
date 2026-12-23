@@ -7,6 +7,7 @@ export function clickData(slug, tvModel, product, placement = "article_inline") 
     params: {
       ...common, product_id: product.id, product_model: product.model,
       ...(product.trackBrand ? { product_brand: product.brand } : {}),
+      ...(product.mountType ? { mount_type: product.mountType } : {}),
       product_category: product.category, asin: product.asin, affiliate_network: "amazon_us",
     },
   } : {

@@ -24,7 +24,7 @@ test("only the three authorized guides contain both placements for their own mod
     [tclSlug]: [tclGroup, "Step 2: Understand the Depth Before You Buy a Bracket"],
     [u7Slug]: [u7Group, "Step 2: Now, About the Depth"],
   }
-  const posts = getAllPosts()
+  const posts = getAllPosts().filter(post => !/^best-(fixed|tilting|full-motion|corner)-tv-wall-mounts$/.test(post.slug))
   assert.deepEqual(posts.filter(post => post.amazon?.enabled).map(post => post.slug).sort(), Object.keys(guides).sort())
   for (const post of posts) {
     const { content } = getPostBySlug(post.slug)

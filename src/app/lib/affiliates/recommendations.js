@@ -2,7 +2,15 @@ import { codeFor, getSeries, HOW_TO_GUIDES } from "../tvModels.js"
 import { amazonConfig } from "./amazonConfig.js"
 import { products } from "./products.js"
 import { matchesTv } from "./compatibility.js"
-import { canShowProduct } from "./validation.js"
+import { canShowEditorialMount, canShowProduct } from "./validation.js"
+import { mountTypes } from "./mounts.js"
+
+const mountGuides = {
+  fixed: "Send us your TV model and a photo of the outlets so we can plan a low-profile installation.",
+  tilting: "Show us the seating area and the proposed TV location. We can help check height, clearance and tilt.",
+  "full-motion": "Tell us where you want to watch from. We can check the wall, arm travel and cable path.",
+  corner: "Send photos of both walls and your TV model. We can check the available reach and screen clearance.",
+}
 
 const groups = {
   "lg-c6-65-tv": {
@@ -29,6 +37,14 @@ const groups = {
 }
 
 export function getRecommendations(slug, group, enabled = amazonConfig.enabled) {
+  if (mountTypes.includes(group) && slug === `best-${group}-tv-wall-mounts`) {
+    return {
+      mountType: group,
+      serviceTitle: "Need help mounting your TV in Nashville?",
+      serviceDescription: mountGuides[group],
+      items: enabled === true ? products.filter(item => item.mountType === group && canShowEditorialMount(item)) : [],
+    }
+  }
   const entry = groups[group]
   if (!entry || entry.slug !== slug) return null
   const guide = HOW_TO_GUIDES.find(item => item.slug === slug)
