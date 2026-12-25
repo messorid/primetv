@@ -1,5 +1,6 @@
-﻿"use client"
+"use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
@@ -147,16 +148,15 @@ export default function Navbar({ bookingHref = "/book" }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
 
           {/* LOGO */}
-          <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-            <div className="flex items-center justify-center size-8 rounded-lg bg-[#E50914] shadow-lg shadow-red-500/30 group-hover:shadow-red-500/50 transition-shadow">
-              <svg viewBox="0 0 24 24" fill="none" className="size-4.5 text-white" stroke="currentColor" strokeWidth="2">
-                <rect x="2" y="4" width="20" height="14" rx="2" />
-                <path d="M8 20h8M12 18v2" />
-              </svg>
-            </div>
-            <span className="text-lg font-extrabold text-white tracking-tight">
-              PrimeTv<span className="text-brand-bright">Nashville</span>
-            </span>
+          <Link href="/" aria-label="PrimeTv Nashville — Home" className="flex h-12 w-36 shrink-0 items-center overflow-hidden sm:w-44">
+            <Image
+              src="/logo.webp"
+              alt="PrimeTv Nashville"
+              width={176}
+              height={176}
+              priority
+              className="h-auto w-full shrink-0"
+            />
           </Link>
 
           {/* DESKTOP NAV */}

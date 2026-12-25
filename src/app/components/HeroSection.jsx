@@ -1,54 +1,73 @@
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowDownRight, ArrowRight, ShieldCheck, Star, Wrench } from "lucide-react"
+import { ArrowRight, ShieldCheck, Star, Wrench } from "lucide-react"
 import BlackFridayHero from "./BlackFridayHero"
-import { ButtonLink } from "./ui/Section"
 import { BLACK_FRIDAY_ON } from "../lib/blackFriday"
-import { homeFormLinks } from "../lib/homeFormLinks"
 import { PHOTOS } from "../lib/photos"
 
 export default function HeroSection() {
   if (BLACK_FRIDAY_ON) return <BlackFridayHero><HeroProof /></BlackFridayHero>
 
-  const photo = PHOTOS.fireplaceShiplap
+  const photo = PHOTOS.theaterTvSurround
 
   return (
     <section aria-labelledby="hero-title" className="w-full">
-      <div className="bg-[#171719] text-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-7 px-4 py-7 sm:px-6 sm:py-10 lg:grid-cols-[1fr_1.12fr] lg:gap-12 lg:py-14">
-          <div className="min-w-0">
-            <h1 id="hero-title" className="max-w-xl text-balance text-[clamp(2.3rem,7.5vw,4rem)] leading-[1.02] font-black tracking-tight">
-              TV mounting in Nashville
-            </h1>
-            <p className="mt-4 max-w-md text-base leading-relaxed text-zinc-200 sm:text-lg">
-              We mount standard and Frame TVs, install multiple TVs in one visit, and hide cables for a clean finish.
-            </p>
-            <p className="mt-4 flex flex-wrap items-baseline gap-x-2 text-sm text-zinc-300">
-              <strong className="text-xl font-extrabold text-white">From $110 per TV</strong>
-              <span>for standard mounting</span>
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
-              <ButtonLink href={homeFormLinks.booking} size="sm" className="whitespace-nowrap sm:text-base">
-                Book online <ArrowRight aria-hidden="true" size={16} className="hidden sm:block" />
-              </ButtonLink>
-              <ButtonLink href={homeFormLinks.quote} variant="outlineDark" size="sm" className="whitespace-nowrap sm:text-base">
-                Free quote
-              </ButtonLink>
-            </div>
+      <div className="relative flex min-h-[540px] w-full items-center justify-center overflow-hidden bg-[#0B0B0C] px-4 py-16 text-white sm:min-h-[600px] sm:px-6 sm:py-20 lg:min-h-[660px] lg:py-24">
+        <Image
+          src={photo.src}
+          alt={photo.alt}
+          fill
+          preload
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+
+        {/* Dark gradient overlay for crisp text contrast over the photo */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/60 to-black/80"
+        />
+
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/45 px-4 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-sm sm:text-sm">
+            <span className="inline-flex items-center gap-0.5 text-amber-400" aria-hidden="true">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star key={i} size={14} className="fill-amber-400 text-amber-400" />
+              ))}
+            </span>
+            <span>5-Star Rated Service</span>
           </div>
 
-          <figure className="min-w-0 overflow-hidden rounded-2xl bg-[#29292c] ring-1 ring-white/15 sm:rounded-3xl">
-            <div className="relative aspect-[16/10] lg:aspect-[5/4]">
-              <Image src={photo.src} alt={photo.alt} fill preload
-                sizes="(max-width: 1023px) calc(100vw - 32px), 570px"
-                className="object-cover object-[50%_35%] lg:object-[50%_42%]" />
-            </div>
-            <figcaption className="px-3.5 sm:px-5">
-              <Link href="#our-work" className="inline-flex min-h-11 w-full items-center justify-between gap-3 text-sm font-semibold text-white hover:underline">
-                See our Nashville installations <ArrowDownRight aria-hidden="true" size={17} />
-              </Link>
-            </figcaption>
-          </figure>
+          <h1
+            id="hero-title"
+            className="mt-6 max-w-3xl text-balance text-[clamp(2.3rem,7.5vw,4rem)] leading-[1.02] font-black tracking-tight text-white"
+          >
+            TV mounting in Nashville
+          </h1>
+
+          <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-200 sm:text-lg">
+            We mount standard and Frame TVs, install multiple TVs in one visit, and hide cables for a clean finish.
+          </p>
+
+          <p className="mt-4 flex flex-wrap items-baseline justify-center gap-x-2 text-sm text-zinc-300">
+            <strong className="text-xl font-extrabold text-white">From $110 per TV</strong>
+            <span>for standard mounting</span>
+          </p>
+
+          <div className="mt-8 flex w-full max-w-xs flex-col items-center justify-center gap-3 sm:max-w-none sm:flex-row sm:gap-4">
+            <Link
+              href="/book"
+              className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-lg bg-brand px-7 text-base font-bold text-white shadow-lg shadow-black/30 transition-colors hover:bg-brand-dark sm:w-auto"
+            >
+              Book online <ArrowRight aria-hidden="true" size={16} />
+            </Link>
+            <Link
+              href="/quick-quote"
+              className="inline-flex min-h-[50px] w-full items-center justify-center rounded-lg border border-white/40 bg-black/40 px-7 text-base font-bold text-white backdrop-blur-sm transition-colors hover:border-white hover:bg-white/15 sm:w-auto"
+            >
+              Free quote
+            </Link>
+          </div>
         </div>
       </div>
       <HeroProof />
